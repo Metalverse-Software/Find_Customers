@@ -1,0 +1,65 @@
+# Mimari
+
+## Genel yapı
+
+Modüler monolit: tek bir Next.js uygulaması, tek PostgreSQL veritabanı. Faz 3'ten itibaren uzun süren aramalar için aynı kod tabanından çalışan bir arka plan işçisi (pg-boss) eklenecek.
+
+```
+Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
+                │
+                ├── src/proxy.ts          oturum çerezi yoksa /giris'e yönlendirir (iyimser kontrol)
+                ├── modules/workspace     DAL: oturum + üyelik + rol, veritabanından doğrulanır
+                ├── modules/auth          roller, izinler, Türkçe hata mesajları, form işlemleri
+                ├── modules/audit         işlem kayıtları
+                └── db (Drizzle + pg)  ──► PostgreSQL 16 (ICU, pg_trgm, tr_normalize)
+```
+
+## Teknoloji seçimleri
+
+| Alan | Seçim | Neden |
+| --- | --- | --- |
+| Uygulama | Next.js 16 (App Router), React 19, TypeScript strict | Tek dilde sunucu ve arayüz, Server Actions ile az API kodu |
+| Stil | Tailwind CSS 4 | Tasarım tokenları `globals.css` içinde |
+| Veritabanı | PostgreSQL 16 + Drizzle ORM | Türkçe ICU sıralaması, trigram arama, tipli sorgular, SQL migration'lar |
+| Kimlik doğrulama | Better Auth (e-posta/şifre + organization eklentisi) | Çalışma alanı, üyelik, davet ve rol tabloları hazır; veriler bizim veritabanımızda |
+| E-posta | Resend (isteğe bağlı) | Ayarlı değilse e-postalar sunucu günlüğüne yazılır |
+| Yazı tipleri | @fontsource (Inter, Space Grotesk) | Google Fonts'a çalışma anında istek atılmaz, KVKK açısından da temiz |
+| Testler | Vitest | Birim + gerçek PostgreSQL'e karşı entegrasyon testleri |
+| Dağıtım | Docker (standalone çıktı) + Compose | VPS'te tek komutla çalışır |
+
+## Güvenlik katmanları
+
+1. **Proxy (`src/proxy.ts`)**: Oturum çerezi olmayan istekleri giriş sayfasına yönlendirir. Yalnızca hızlı bir ön kontrol; yetki kararı vermez.
+2. **Veri erişim katmanı (`modules/workspace/context.ts`)**: Her korumalı sayfa ve işlem `getWorkspaceContext()` ile başlar. Oturum, üyelik ve rol her istekte veritabanından okunur. Kullanıcının üyesi olmadığı bir çalışma alanı hiçbir koşulda seçilemez.
+3. **İzinler (`modules/auth/permissions.ts`)**: Saf `can(role, resource, action)` fonksiyonu. Sayfalarda `requirePermission()` 403 gösterir, işlemlerde `assertPermission()` Türkçe hata döner.
+4. **İş kuralları (`modules/workspace/rules.ts`)**: Son Sahip çıkarılamaz, Yönetici Sahip atayamaz, kişi kendini çıkaramaz gibi kurallar saf fonksiyonlardır ve birim testleri vardır.
+5. **Sorgular**: Çalışma alanına ait her sorgu `workspace_id` ile filtrelenir. Başka alanın verisini döndürecek bir fonksiyon yoktur.
+6. **HTTP başlıkları**: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`; `X-Powered-By` kapalı.
+7. **Giriş sonrası yönlendirme**: `safeNextPath()` yalnızca site içi göreli adreslere izin verir (açık yönlendirme engeli).
+
+## Türkçe dil desteği
+
+- `src/lib/tr/normalize.ts`: `trLower`/`trUpper` (İ/ı doğru), `trSearchKey` (aksansız arama anahtarı), `normalizeCompanyName` (A.Ş., Ltd. Şti., San. ve Tic. gibi ekleri temizler), `trCompare` (Türkçe alfabetik sıralama).
+- `drizzle/0001_turkish_search.sql`: Aynı kuralı uygulayan `tr_normalize()` SQL fonksiyonu (IMMUTABLE, indekslenebilir) ve `pg_trgm`. Entegrasyon testi iki tarafın aynı sonucu verdiğini doğrular.
+- `src/lib/tr/format.ts`: Tarihler gg.aa.yyyy ve İstanbul saatiyle; sayılar 12.345,5 biçiminde; `withLocative()` ile "Faz 2'de", "Faz 3'te" gibi doğru ekler.
+
+## Önemli kararlar
+
+- **Cache Components kapalı.** Next.js 16 iskeleti `cacheComponents` ve `partialPrefetching` özelliklerini açık getiriyordu. Faz 1'de her sayfa kullanıcıya ve role özel olduğu için bu özellikleri kapattık; davranış daha öngörülebilir. Bir sonraki ana sürümde varsayılan olacakları için Faz 7'de yeniden değerlendirilecek.
+- **`authInterrupts` deneysel özelliği açık**, `forbidden()` ile gerçek 403 sayfası göstermek için.
+- **Better Auth tabloları uuid kimlik kullanır** (`generateId: "uuid"`), böylece kendi tablolarımızla yabancı anahtar ilişkisi kurulabilir.
+- **Kayıt sırasında çalışma alanı oluşturulur.** Davet bağlantısıyla kaydolan kişi ise yeni alan açmaz, davet edildiği alana katılır.
+
+## Klasörler
+
+```
+src/app/(auth)          giriş, kayıt, şifre sayfaları
+src/app/(panel)         oturum gerektiren sayfalar ve kenar menü
+src/app/davet/[id]      davet kabul sayfası
+src/components          arayüz bileşenleri ve formlar
+src/db/schema           Drizzle şemaları (auth.ts Better Auth CLI ile üretilir)
+src/lib                 ortam değişkenleri, auth, e-posta, Türkçe yardımcılar
+src/modules             iş mantığı: auth, workspace, audit
+drizzle/                SQL migration'lar
+tests/unit, tests/integration
+```
