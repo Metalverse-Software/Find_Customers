@@ -18,6 +18,20 @@ Tüm kimlikler uuid'dir. `audit_events.workspace_id` silinen çalışma alanıyl
 
 İndeksler: `audit_events (workspace_id, created_at)`, `member (organization_id, user_id)` tekil, Better Auth'un oturum ve hesap indeksleri.
 
+## Faz 2 tabloları
+
+| Tablo | Amaç | Önemli alanlar |
+| --- | --- | --- |
+| `search_profiles` | Kayıtlı arama profilleri | `workspace_id`, `name`, `name_key` (`tr_normalize(name)`, üretilmiş sütun), `criteria` (jsonb), `criteria_version`, `created_by`, `updated_by`, `last_run_at` |
+
+`(workspace_id, name_key)` tekildir: "İzmir Gıda" ile "izmir gida" aynı alanda iki ayrı profil olamaz. Profil, alan silinince silinir; kullanıcı silinirse `created_by` boşaltılır.
+
+### Arama kriterleri (sürüm 1)
+
+`src/modules/search/criteria.ts` içindeki zod şeması tek doğru kaynaktır. Alanlar: `industries` (sektör anahtarları), `customIndustries`, `audience`, `legalTypes`, `locations` (`scope`, `include`, `exclude`; il kodu + isteğe bağlı ilçe), `employees` (min/max), `keywords` (`any`, `all`, `none`), `companyName` (`contains`, `excludes`), `website`, `contacts` (`required`, `mode`), `match` (`mode`, `minGroups`), `sources`, `maxResults`. Saklanan kriterler okunurken yeniden ayrıştırılır; eski sürümler yeni varsayılanlarla açılır.
+
+Eşleştirme kuralları (`match.ts`): konum ve hariç tutmalar her zaman uygulanır. Bilinmeyen bir değer (ör. çalışan sayısı yok) firmayı elemez, "bilinmiyor" olarak işaretlenir. VE modunda açık bir uyuşmazlık eler; VEYA modunda en az `minGroups` grup eşleşmelidir.
+
 ## Veritabanı fonksiyonları ve uzantılar
 
 - `pg_trgm`: benzerlik ve `%sorgu%` aramalarını hızlandırır (Faz 4'te firma adı indeksleri).

@@ -2,7 +2,7 @@
 
 Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve anahtar kelimeyle firmaları bulur, kaynaklarını gösterir, puanlar ve dışa aktarır. Arayüz Türkçedir. Arama Türkçe karakterlere duyarsızdır: "sisli" yazınca "Şişli" de bulunur.
 
-> **Durum:** Faz 1 (temel altyapı) tamamlandı. Arama, veri kaynakları ve müşteri tabloları sonraki fazlarda gelecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
+> **Durum:** Faz 1 (temel altyapı) ve Faz 2 (arama kriterleri, kayıtlı aramalar) tamamlandı. Veri kaynakları ve müşteri tabloları sonraki fazlarda gelecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
 
 ## Faz 1'de neler var
 
@@ -12,6 +12,13 @@ Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve an
 - Davet bağlantısıyla ekibe katılma (7 gün geçerli). Resend ayarlı değilse bağlantı ekranda gösterilir.
 - İşlem kayıtları: rol değişikliği, davet, üye çıkarma gibi işlemler kaydedilir.
 - PostgreSQL'de Türkçe arama fonksiyonu `tr_normalize()`, uygulamadaki `trSearchKey()` ile birebir aynı sonucu verir.
+
+## Faz 2'de neler var
+
+- **Müşteri Bul**: 7 adımlı kriter sihirbazı. Sektör (alfabetik liste ve serbest metin), il/ilçe seçimi ve hariç tutma (81 il, 973 ilçe; "sisli" yazınca Şişli bulunur), çalışan sayısı, şirket türü, B2B/B2C, anahtar kelimeler (herhangi biri / hepsi / hariç), firma adı filtreleri, web sitesi ve iletişim bilgisi şartları, veri kaynağı seçimi.
+- Canlı Türkçe özet ve kontroller: çelişkili veya eksik kriterler kaydetmeyi engeller, kaynak sınırlamaları not olarak gösterilir.
+- VE / VEYA eşleşme mantığı ("en az N kriter grubu").
+- **Kayıtlı Aramalar**: kaydet, düzenle, kopyala, sil; Türkçe duyarsız adla arama. Aramayı çalıştırma Faz 3'te etkinleşecek.
 
 ## Gereksinimler
 

@@ -11,6 +11,7 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
                 ├── modules/workspace     DAL: oturum + üyelik + rol, veritabanından doğrulanır
                 ├── modules/auth          roller, izinler, Türkçe hata mesajları, form işlemleri
                 ├── modules/audit         işlem kayıtları
+                ├── modules/search        arama kriterleri, doğrulama, Türkçe özet, eşleştirme, kayıtlı profiller
                 └── db (Drizzle + pg)  ──► PostgreSQL 16 (ICU, pg_trgm, tr_normalize)
 ```
 
@@ -48,6 +49,7 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
 - **Cache Components kapalı.** Next.js 16 iskeleti `cacheComponents` ve `partialPrefetching` özelliklerini açık getiriyordu. Faz 1'de her sayfa kullanıcıya ve role özel olduğu için bu özellikleri kapattık; davranış daha öngörülebilir. Bir sonraki ana sürümde varsayılan olacakları için Faz 7'de yeniden değerlendirilecek.
 - **`authInterrupts` deneysel özelliği açık**, `forbidden()` ile gerçek 403 sayfası göstermek için.
 - **Better Auth tabloları uuid kimlik kullanır** (`generateId: "uuid"`), böylece kendi tablolarımızla yabancı anahtar ilişkisi kurulabilir.
+- **Özet metni doğrudan düzenlenmez.** Tasarımda özet metninin düzenlenip kriterlere geri yansıtılması önerilmişti; bu, doğal dil çözümlemesi (yapay zekâ) gerektirdiği için ertelendi. Özetteki her bölümden ilgili adıma "Düzenle" ile dönülür.
 - **Kayıt sırasında çalışma alanı oluşturulur.** Davet bağlantısıyla kaydolan kişi ise yeni alan açmaz, davet edildiği alana katılır.
 
 ## Klasörler
@@ -58,6 +60,7 @@ src/app/(panel)         oturum gerektiren sayfalar ve kenar menü
 src/app/davet/[id]      davet kabul sayfası
 src/components          arayüz bileşenleri ve formlar
 src/db/schema           Drizzle şemaları (auth.ts Better Auth CLI ile üretilir)
+src/data                il/ilçe listesi (81/973) ve sektör listesi
 src/lib                 ortam değişkenleri, auth, e-posta, Türkçe yardımcılar
 src/modules             iş mantığı: auth, workspace, audit
 drizzle/                SQL migration'lar

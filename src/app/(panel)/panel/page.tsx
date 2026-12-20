@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Badge, Card, PageHeader, buttonClass } from "@/components/ui";
 import { ROLE_LABELS, can, isRoleName } from "@/modules/auth/permissions";
 import { getWorkspaceContext } from "@/modules/workspace/context";
+import { countSearchProfiles } from "@/modules/search/profiles";
 import { listPendingInvitations, listWorkspaceMembers } from "@/modules/workspace/queries";
 
 export const metadata: Metadata = { title: "Panel" };
@@ -11,7 +12,12 @@ type Step = { title: string; detail: string; done: boolean; phase?: number; href
 
 export default async function DashboardPage() {
   const ctx = await getWorkspaceContext();
-  const [members, invites] = await Promise.all([listWorkspaceMembers(ctx.workspace.id), listPendingInvitations(ctx.workspace.id)]);
+  const [members, invites, profileCount] = await Promise.all([
+    listWorkspaceMembers(ctx.workspace.id),
+    listPendingInvitations(ctx.workspace.id),
+    countSearchProfiles(ctx.workspace.id),
+  ]);
+  const canSearch = can(ctx.role, "search", "create");
   const canManageMembers = can(ctx.role, "member", "update");
   const firstName = ctx.user.name.split(/\s+/)[0];
 
@@ -24,7 +30,13 @@ export default async function DashboardPage() {
       href: canManageMembers ? "/kullanicilar" : undefined,
       cta: "Kullanıcılara git",
     },
-    { title: "Arama kriterlerini tanımlayın", detail: "Sektör, il, ilçe ve anahtar kelimeyle arama.", done: false, phase: 2 },
+    {
+      title: "Arama kriterlerini tanımlayın",
+      detail: profileCount ? `${profileCount} kayıtlı arama profili` : "Sektör, il, ilçe ve anahtar kelimeyle arama profili oluşturun.",
+      done: profileCount > 0,
+      href: canSearch ? "/musteri-bul" : undefined,
+      cta: "Müşteri Bul'a git",
+    },
     { title: "Veri kaynağı bağlayın", detail: "Google Places, firma web siteleri, CSV içe aktarma.", done: false, phase: 3 },
     { title: "İlk potansiyel müşteri listenizi oluşturun", detail: "Sonuçları inceleyin, listeye ekleyin, dışa aktarın.", done: false, phase: 4 },
   ];

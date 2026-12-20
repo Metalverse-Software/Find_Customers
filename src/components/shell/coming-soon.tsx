@@ -6,10 +6,8 @@ import { getWorkspaceContext } from "@/modules/workspace/context";
 import { navItem } from "@/modules/workspace/navigation";
 
 const PURPOSE: Record<string, string> = {
-  "/musteri-bul": "Sektör, il, ilçe ve anahtar kelimeyle arama kriterlerini tanımlayıp aramayı başlatacağınız sayfa.",
   "/musteriler": "Bulunan firmaları il, ilçe, adres, telefon, e-posta 1–3 ve puanlarıyla tablo hâlinde göreceğiniz sayfa.",
   "/listeler": "Seçtiğiniz firmaları kampanya veya bölge bazında listelere ayıracağınız sayfa.",
-  "/kayitli-aramalar": "Sık kullandığınız arama kriterlerini kaydedip tekrar çalıştıracağınız sayfa.",
   "/arama-gecmisi": "Geçmiş aramaların durumunu, süresini ve sonuç sayılarını göreceğiniz sayfa.",
   "/veri-kaynaklari": "Google Places, firma web siteleri ve CSV içe aktarma gibi kaynakları yöneteceğiniz sayfa.",
   "/disa-aktarimlar": "Listeleri CSV (Excel uyumlu) ve XLSX olarak dışa aktaracağınız sayfa.",

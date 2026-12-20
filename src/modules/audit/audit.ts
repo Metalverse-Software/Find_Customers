@@ -10,7 +10,11 @@ export type AuditAction =
   | "member.removed"
   | "invitation.created"
   | "invitation.cancelled"
-  | "invitation.accepted";
+  | "invitation.accepted"
+  | "search_profile.created"
+  | "search_profile.updated"
+  | "search_profile.duplicated"
+  | "search_profile.deleted";
 
 export const AUDIT_LABELS: Record<AuditAction, string> = {
   "workspace.created": "Çalışma alanı oluşturuldu",
@@ -20,6 +24,10 @@ export const AUDIT_LABELS: Record<AuditAction, string> = {
   "invitation.created": "Davet gönderildi",
   "invitation.cancelled": "Davet iptal edildi",
   "invitation.accepted": "Davet kabul edildi",
+  "search_profile.created": "Arama profili oluşturuldu",
+  "search_profile.updated": "Arama profili güncellendi",
+  "search_profile.duplicated": "Arama profili kopyalandı",
+  "search_profile.deleted": "Arama profili silindi",
 };
 
 export async function recordAudit(

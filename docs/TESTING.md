@@ -20,6 +20,9 @@ Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir Postgr
 | `tests/unit/permissions.test.ts` | Her rolün izinleri, bilinmeyen rolün hiç izni olmaması, atanabilir roller |
 | `tests/unit/workspace-rules.test.ts` | Son Sahip korunur, Yönetici Sahip atayamaz, kişi kendini çıkaramaz, açık yönlendirme engeli |
 | `tests/unit/navigation.test.ts` | Menünün role göre filtrelenmesi |
+| `tests/unit/search-criteria.test.ts` | İl/ilçe ve sektör verisi, kriter doğrulama kuralları, normalleştirme, Türkçe özet ve bulunma ekleri |
+| `tests/unit/search-match.test.ts` | Filtre mantığı: konum, hariç tutma, VE/VEYA, bilinmeyen değerler, anahtar kelimeler, iletişim şartları |
+| `tests/integration/search-profiles.test.ts` | Profil kaydetme/güncelleme, Türkçe duyarsız tekil ad, çalışma alanı izolasyonu, kopya adı, bozuk kayıt |
 | `tests/integration/db.test.ts` | SQL `tr_normalize` = JS `trSearchKey`; çalışma alanı izolasyonu; tekil üyelik; cascade silme; bozuk davet kimliği |
 
 ## Elle yapılan uçtan uca kontrol
