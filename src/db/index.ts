@@ -1,17 +1,36 @@
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
 
-const globalForDb = globalThis as unknown as { pool?: Pool };
+export type Db = NodePgDatabase<typeof schema> & { $client: Pool };
 
-function createPool() {
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL tanımlı değil");
-  return new Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+const globalForDb = globalThis as unknown as { pool?: Pool; db?: Db };
+
+/**
+ * The pool is created on first use, not on import. `next build` imports server modules to
+ * collect page data, and the Docker build has no DATABASE_URL (secrets only exist at run time).
+ */
+export function getPool(): Pool {
+  if (!globalForDb.pool) {
+    if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL tanımlı değil");
+    globalForDb.pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+  }
+  return globalForDb.pool;
 }
 
-// Reuse one pool across hot reloads in development.
-export const pool = globalForDb.pool ?? createPool();
-if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
+function getDb(): Db {
+  globalForDb.db ??= drizzle(getPool(), { schema });
+  return globalForDb.db;
+}
 
-export const db = drizzle(pool, { schema });
-export type Db = typeof db;
+/** Drizzle client. Safe to import anywhere; connects on the first query. */
+export const db: Db = new Proxy({} as Db, {
+  get(_target, prop) {
+    const real = getDb();
+    const value = Reflect.get(real, prop, real);
+    return typeof value === "function" ? value.bind(real) : value;
+  },
+  has(_target, prop) {
+    return Reflect.has(getDb(), prop);
+  },
+});

@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { db, pool } from "@/db";
+import { db, getPool } from "@/db";
 import { member, organization, user } from "@/db/schema";
 import { trSearchKey } from "@/lib/tr/normalize";
 import { listAuditEvents, recordAudit } from "@/modules/audit/audit";
@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await pool.end();
+  await getPool().end();
 });
 
 describe("tr_normalize (SQL) ile trSearchKey (JS) aynı sonucu verir", () => {

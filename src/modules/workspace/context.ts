@@ -18,7 +18,10 @@ export type WorkspaceContext = {
 
 /** Session for this request (deduplicated per render). */
 export const getSession = cache(async () => {
-  return getAuth().api.getSession({ headers: await headers() });
+  // Read the request first: this marks the page as dynamic before any env/config is touched,
+  // so `next build` never tries to prerender a signed-in page.
+  const requestHeaders = await headers();
+  return getAuth().api.getSession({ headers: requestHeaders });
 });
 
 export async function requireUser(): Promise<CurrentUser> {
