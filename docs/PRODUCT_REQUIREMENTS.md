@@ -29,7 +29,7 @@ Satış ekiplerinin, belirledikleri kriterlere (sektör, il, ilçe, anahtar keli
 | --- | --- | --- |
 | 1 | Altyapı, giriş, çalışma alanı, roller, Türkçe arama temeli | Tamamlandı |
 | 2 | Arama kriterleri, kayıtlı aramalar | Tamamlandı |
-| 3 | Arka plan işleri, sağlayıcı altyapısı, web sitesi ve CSV kaynakları | |
+| 3 | Arka plan işleri, sağlayıcı altyapısı, DEMO kaynak, kaynak izi | Tamamlandı |
 | 4 | Firma tablosu, tekilleştirme, puanlama, listeler | |
 | 5 | Google Places entegrasyonu | |
 | 6 | Dışa aktarma, KVKK araçları, saklama süreleri | |

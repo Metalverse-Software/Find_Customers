@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { recordAudit } from "@/modules/audit/audit";
+import { startRun } from "@/modules/runs/actions";
 import type { FormState } from "@/modules/auth/actions";
 import { can } from "@/modules/auth/permissions";
 import { assertPermission, getWorkspaceContext, PermissionError } from "@/modules/workspace/context";
@@ -18,7 +19,7 @@ export type SaveProfileResult = { error?: string; nameError?: string; issues?: C
  * Creates or updates a search profile. Called from the wizard with plain data
  * (not FormData); everything is validated again here, the client is never trusted.
  */
-export async function saveSearchProfileAction(input: { id?: string | null; name: string; criteria: unknown }): Promise<SaveProfileResult> {
+export async function saveSearchProfileAction(input: { id?: string | null; name: string; criteria: unknown; start?: boolean }): Promise<SaveProfileResult> {
   let ctx;
   try {
     ctx = await assertPermission("search", "create");
@@ -57,6 +58,11 @@ export async function saveSearchProfileAction(input: { id?: string | null; name:
     metadata: { name: name.data },
   });
   revalidatePath("/kayitli-aramalar");
+  if (input.start) {
+    const started = await startRun(savedId);
+    if ("runId" in started) redirect(`/arama-gecmisi/${started.runId}`);
+    redirect(`/musteri-bul?profil=${savedId}&kaydedildi=1&baslatilamadi=${encodeURIComponent(started.error)}`);
+  }
   redirect(`/musteri-bul?profil=${savedId}&kaydedildi=1`);
 }
 

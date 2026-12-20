@@ -23,6 +23,8 @@ Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir Postgr
 | `tests/unit/search-criteria.test.ts` | İl/ilçe ve sektör verisi, kriter doğrulama kuralları, normalleştirme, Türkçe özet ve bulunma ekleri |
 | `tests/unit/search-match.test.ts` | Filtre mantığı: konum, hariç tutma, VE/VEYA, bilinmeyen değerler, anahtar kelimeler, iletişim şartları |
 | `tests/integration/search-profiles.test.ts` | Profil kaydetme/güncelleme, Türkçe duyarsız tekil ad, çalışma alanı izolasyonu, kopya adı, bozuk kayıt |
+| `tests/unit/demo-provider.test.ts` | DEMO kaynak: tekrarlanabilir çıktı, gerçek olamayacak işaretler (Örnek, `.example`, `+90 000`), alan izi, benzetilmiş geçici hata |
+| `tests/integration/search-runs.test.ts` | İş yürütücü: süzme ve sayaçlar, geçici/kalıcı hata, kaynaklardan birinin çökmesi, kapalı kaynak, iptal, yeniden çalıştırmada çoğalmama, sonuç sınırı, çalışma alanı izolasyonu |
 | `tests/integration/db.test.ts` | SQL `tr_normalize` = JS `trSearchKey`; çalışma alanı izolasyonu; tekil üyelik; cascade silme; bozuk davet kimliği |
 
 ## Elle yapılan uçtan uca kontrol

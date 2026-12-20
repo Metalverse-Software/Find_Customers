@@ -12,8 +12,21 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
                 ├── modules/auth          roller, izinler, Türkçe hata mesajları, form işlemleri
                 ├── modules/audit         işlem kayıtları
                 ├── modules/search        arama kriterleri, doğrulama, Türkçe özet, eşleştirme, kayıtlı profiller
-                └── db (Drizzle + pg)  ──► PostgreSQL 16 (ICU, pg_trgm, tr_normalize)
+                ├── modules/providers     kaynak sözleşmesi, kayıt defteri, DEMO kaynak
+                ├── modules/runs          arama işleri: başlatma, kuyruk, yürütücü, olay kaydı
+                └── db (Drizzle + pg)  ──► PostgreSQL 16 (ICU, pg_trgm, tr_normalize, pgboss şeması)
+                                                ▲
+İşçi süreci (src/worker, pnpm worker) ──────────┘  kuyruktan işi alır, modules/runs/runner.ts ile çalıştırır
 ```
+
+### Arama işleri
+
+1. Kullanıcı aramayı başlatır: yetki, kriter, kullanılabilir kaynak ve kota kontrol edilir; kriterlerin o anki kopyası `search_runs` satırına yazılır; pg-boss kuyruğuna `{ runId }` işi eklenir.
+2. İşçi işi alır ve `executeRun` çalışır: her kaynaktan sayfa sayfa sonuç ister, her kaydı `matchCompany` ile değerlendirir, `source_records` tablosuna yazar, sayaçları ve olay kaydını günceller. Her sayfadan önce iptal isteği kontrol edilir.
+3. Yürütücü tekrar çağrılabilir: işçi çökerse pg-boss işi yeniden dener; kayıtlar (iş, kaynak, kaynak kayıt kimliği) üçlüsüyle tekil olduğu için çoğalmaz. Bitmiş veya iptal edilmiş iş yeniden çalışmaz.
+4. Kuyruk iki fonksiyonun arkasındadır (`getBoss`, `enqueueRun`); başka bir kuyrukla değiştirilebilir.
+
+İlerleme yüzdesi gösterilmez: kaynaklar toplam sonuç sayısını önceden bildirmez. Ekran 2 saniyede bir yenilenir ve "Kaynaklar taranıyor" gibi dürüst bir durum metni gösterir.
 
 ## Teknoloji seçimleri
 

@@ -9,7 +9,6 @@ import { saveSearchProfileAction, type SaveProfileResult } from "@/modules/searc
 import {
   CONTACT_CHANNELS,
   LEGAL_TYPES,
-  SOURCE_IDS,
   STEPS,
   activeGroups,
   normalizeCriteria,
@@ -17,18 +16,22 @@ import {
   type SearchCriteria,
   type StepId,
 } from "@/modules/search/criteria";
-import { CONTACT_LABELS, LEGAL_TYPE_LABELS, SOURCE_LABELS, summarizeCriteria } from "@/modules/search/summary";
+import type { SourceOption } from "@/modules/providers/registry";
+import { CONTACT_LABELS, LEGAL_TYPE_LABELS, summarizeCriteria } from "@/modules/search/summary";
 import { CheckboxGroup, LocationPicker, RadioGroup, TagInput } from "./inputs";
 
-const SOURCE_NOTES: Record<(typeof SOURCE_IDS)[number], string> = {
-  google_places: "Henüz bağlı değil. API anahtarı gerekir; en fazla 60 sonuç/sorgu, sorgu başına ücretlendirilir.",
-  websites: "Henüz bağlı değil. Firma sitelerinin İletişim ve Hakkımızda sayfaları okunur; robots.txt'e uyulur.",
-  csv: "Henüz bağlı değil. Kendi listelerinizi içe aktarıp bu kriterlere göre süzebilirsiniz.",
-};
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
 
-export function CriteriaWizard(props: { profileId: string | null; initialName: string; initialCriteria: SearchCriteria; saved: boolean }) {
+export function CriteriaWizard(props: {
+  profileId: string | null;
+  initialName: string;
+  initialCriteria: SearchCriteria;
+  saved: boolean;
+  startError: string | null;
+  sources: SourceOption[];
+  canRun: boolean;
+}) {
   const [step, setStep] = useState<StepId>(props.profileId ? "incele" : "sektor");
   const [name, setName] = useState(props.initialName);
   const [criteria, setCriteria] = useState<SearchCriteria>(props.initialCriteria);
@@ -49,13 +52,14 @@ export function CriteriaWizard(props: { profileId: string | null; initialName: s
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const save = () => {
+  const save = (start: boolean) => {
     setResult({});
     startTransition(async () => {
-      const res = await saveSearchProfileAction({ id: props.profileId, name, criteria: normalized });
+      const res = await saveSearchProfileAction({ id: props.profileId, name, criteria: normalized, start });
       if (res) setResult(res);
     });
   };
+  const canStartNow = props.canRun && normalized.sources.some((k) => props.sources.find((o) => o.key === k)?.available);
 
   const visibleSectors = SECTORS.filter((s) => trMatches(`${s.label} ${s.keywords.join(" ")}`, sectorFilter));
   const stepIssues = (id: StepId) => issues.filter((i) => i.step === id);
@@ -98,6 +102,7 @@ export function CriteriaWizard(props: { profileId: string | null; initialName: s
       {/* Step content */}
       <div className="flex min-w-0 flex-col gap-5">
         {props.saved ? <Alert tone="success">Arama profili kaydedildi.</Alert> : null}
+        {props.startError ? <Alert tone="error">Arama başlatılamadı: {props.startError}</Alert> : null}
         <Card className="flex flex-col gap-5">
           <h2 className="font-display text-xl font-bold">
             {stepIndex + 1}. {STEPS[stepIndex].label}
@@ -296,7 +301,7 @@ export function CriteriaWizard(props: { profileId: string | null; initialName: s
                 legend="Kullanılacak kaynaklar"
                 values={criteria.sources}
                 onChange={(v) => update("sources", v)}
-                options={SOURCE_IDS.map((s) => ({ value: s, label: SOURCE_LABELS[s], hint: SOURCE_NOTES[s] }))}
+                options={props.sources.map((s) => ({ value: s.key, label: s.demo ? `${s.label} · DEMO` : s.label, hint: s.note }))}
               />
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="max-results">En fazla sonuç sayısı</Label>
@@ -307,13 +312,13 @@ export function CriteriaWizard(props: { profileId: string | null; initialName: s
                   max={2000}
                   className="w-32"
                   value={criteria.maxResults}
-                  onChange={(e) => update("maxResults", Math.min(2000, Math.max(10, Math.trunc(Number(e.target.value) || 10))))}
+                  onChange={(e) => update("maxResults", Math.min(100_000, Math.max(0, Math.trunc(Number(e.target.value) || 0))))}
                 />
                 <p className="text-xs text-muted">Maliyeti ve süreyi sınırlar. 10 ile 2.000 arasında.</p>
               </div>
               <Alert tone="warning">
-                Veri kaynakları henüz bağlı değil. Seçiminiz profille birlikte kaydedilir ve kaynaklar eklendiğinde kullanılır. Kapsam tahmini yalnızca kaynak güvenilir bir
-                tahmin verebildiğinde gösterilecek.
+                Şu anda gerçek bir veri kaynağı bağlı değil. DEMO kaynak yalnızca deneme amaçlı örnek firma üretir; bu kayıtlar her ekranda DEMO olarak işaretlenir ve
+                gerçek değildir. Kapsam tahmini yalnızca kaynak güvenilir bir tahmin verebildiğinde gösterilir.
               </Alert>
             </>
           )}
@@ -398,11 +403,11 @@ export function CriteriaWizard(props: { profileId: string | null; initialName: s
               {result.error ? <Alert tone="error">{result.error}</Alert> : null}
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <Button type="button" variant="primary" onClick={save} disabled={pending || errorCount > 0}>
-                  {pending ? "Kaydediliyor…" : props.profileId ? "Değişiklikleri kaydet" : "Arama profilini kaydet"}
+                <Button type="button" variant="primary" onClick={() => save(true)} disabled={pending || errorCount > 0 || !canStartNow}>
+                  {pending ? "Kaydediliyor…" : "Kaydet ve aramayı başlat"}
                 </Button>
-                <Button type="button" disabled title="Arama başlatma Faz 3'te etkinleşecek">
-                  Aramayı başlat
+                <Button type="button" onClick={() => save(false)} disabled={pending || errorCount > 0}>
+                  {props.profileId ? "Değişiklikleri kaydet" : "Yalnızca kaydet"}
                 </Button>
                 <Link href="/kayitli-aramalar" className={buttonClass("ghost")}>
                   Kayıtlı aramalar
@@ -411,7 +416,11 @@ export function CriteriaWizard(props: { profileId: string | null; initialName: s
               <p className="text-xs text-muted">
                 {errorCount > 0
                   ? "Kaydetmek için sağdaki sorunları düzeltin."
-                  : "Aramayı başlatma, veri kaynakları bağlandığında (Faz 3) etkinleşecek. Şimdilik profili kaydedip daha sonra çalıştırabilirsiniz."}
+                  : !props.canRun
+                    ? "Rolünüz arama başlatmaya izin vermiyor; profili kaydedebilirsiniz."
+                    : !canStartNow
+                      ? "Aramayı başlatmak için Veri kaynakları adımında kullanılabilir bir kaynak (şimdilik DEMO) seçin."
+                      : "Arama arka planda çalışır; ilerlemeyi Arama Geçmişi'nde izleyebilirsiniz."}
               </p>
             </>
           )}

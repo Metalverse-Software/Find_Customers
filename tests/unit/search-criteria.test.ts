@@ -54,6 +54,11 @@ describe("kriter doğrulama", () => {
   it("VEYA modunda istenen grup sayısı seçili gruplardan fazla olamaz", () => {
     expect(errors(base({ match: { mode: "any", minGroups: 3 } }))).toHaveLength(1);
   });
+  it("en fazla sonuç sayısı 10–2.000 aralığında olmalı", () => {
+    expect(errors(base({ maxResults: 5 }))).toHaveLength(1);
+    expect(errors(base({ maxResults: 2500 }))).toHaveLength(1);
+    expect(errors(base({ maxResults: 60 }))).toEqual([]);
+  });
   it("kaynak seçilmezse yalnızca uyarı verir", () => {
     const issues = validateCriteria(base());
     expect(issues.some((i) => i.step === "kaynaklar" && i.severity === "warning")).toBe(true);

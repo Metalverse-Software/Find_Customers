@@ -2,7 +2,7 @@
 
 Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve anahtar kelimeyle firmaları bulur, kaynaklarını gösterir, puanlar ve dışa aktarır. Arayüz Türkçedir. Arama Türkçe karakterlere duyarsızdır: "sisli" yazınca "Şişli" de bulunur.
 
-> **Durum:** Faz 1 (temel altyapı) ve Faz 2 (arama kriterleri, kayıtlı aramalar) tamamlandı. Veri kaynakları ve müşteri tabloları sonraki fazlarda gelecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
+> **Durum:** Faz 1–3 tamamlandı: altyapı, arama kriterleri ve kayıtlı aramalar, arka planda çalışan arama işleri. Şu an yalnızca **DEMO kaynak** (örnek veri) bağlı; gerçek kaynaklar Faz 5'te eklenecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
 
 ## Faz 1'de neler var
 
@@ -20,6 +20,16 @@ Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve an
 - VE / VEYA eşleşme mantığı ("en az N kriter grubu").
 - **Kayıtlı Aramalar**: kaydet, düzenle, kopyala, sil; Türkçe duyarsız adla arama. Aramayı çalıştırma Faz 3'te etkinleşecek.
 
+## Faz 3'te neler var
+
+- **Arama işleri**: Kayıtlı bir aramayı "Çalıştır" ya da sihirbazda "Kaydet ve aramayı başlat" ile başlatırsınız. Arama arka plan işçisinde çalışır (pg-boss kuyruğu, aynı PostgreSQL).
+- Durumlar: Sırada, Çalışıyor, Tamamlandı, Uyarılarla tamamlandı, Başarısız, İptal edildi. Çalışan arama durdurulabilir; o ana kadarki sonuçlar korunur.
+- Geçici kaynak hatalarında artan bekleme süresiyle en fazla 3 deneme; kalıcı hatada yeniden denenmez. Bir kaynak çökse de diğerlerinin sonuçları kaybolmaz.
+- Her kayıt, geldiği kaynak, kaynak adresi, toplanma zamanı ve alan bazında güven derecesiyle saklanır. Kriterlere göre "Uygun" ya da gerekçesiyle "Elendi" olarak işaretlenir.
+- Çalışma alanı başına aynı anda en fazla 2, günde en fazla 50 arama (ayarlanabilir).
+- **Veri Kaynakları** ekranı: durum, desteklenen alanlar, sınırlar, maliyet, kullanım koşulları, bağlantı testi, kaynağı açma/kapama.
+- **DEMO kaynak**: Uygulamayı denemek için örnek firma üretir. Adları "Örnek …" ile başlar, adresler `.example` alan adını, telefonlar `+90 000` önekini kullanır ve her ekranda **DEMO** etiketiyle gösterilir. Gerçek değildir.
+
 ## Gereksinimler
 
 - Node.js 22+ ve pnpm 10 (`corepack enable`)
@@ -35,7 +45,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Uygulama http://localhost:3000 adresinde açılır. İlk kaydolan kişi kendi çalışma alanının Sahibi olur. `migrate` servisi her başlatmada bekleyen veritabanı değişikliklerini uygular ve kapanır.
+Uygulama http://localhost:3000 adresinde açılır. İlk kaydolan kişi kendi çalışma alanının Sahibi olur. `migrate` servisi her başlatmada bekleyen veritabanı değişikliklerini uygular ve kapanır. `worker` servisi arama işlerini çalıştırır; durumunu `docker compose ps` ile, günlüğünü `docker compose logs worker` ile görebilirsiniz.
 
 ## Geliştirme ortamı
 
@@ -44,11 +54,13 @@ pnpm install
 cp .env.example .env          # DATABASE_URL ve BETTER_AUTH_SECRET doldurun
 pnpm db:migrate               # tabloları ve Türkçe arama fonksiyonunu kurar
 pnpm dev                      # http://localhost:3000
+pnpm worker                   # ayrı bir terminalde: arama işlerini çalıştırır
 ```
 
 | Komut | Ne yapar |
 | --- | --- |
 | `pnpm dev` | Geliştirme sunucusu |
+| `pnpm worker` | Arka plan işçisi (arama işleri) |
 | `pnpm build` / `pnpm start` | Üretim derlemesi ve çalıştırma |
 | `pnpm test` | Birim ve entegrasyon testleri (`.env.test` içindeki test veritabanını kullanır) |
 | `pnpm typecheck` | TypeScript kontrolü |

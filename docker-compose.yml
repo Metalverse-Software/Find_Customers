@@ -1,4 +1,4 @@
-# Local and single-server setup: PostgreSQL + migration job + web app.
+# Local and single-server setup: PostgreSQL + migration job + web app + background worker.
 # Usage: copy .env.example to .env, fill it in, then `docker compose up -d --build`.
 services:
   postgres:
@@ -34,6 +34,16 @@ services:
       migrate: { condition: service_completed_successfully }
     ports:
       - "${WEB_PORT:-3000}:3000"
+
+  worker:
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-lead}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-musteri_bulucu}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 40s
 
 volumes:
   pgdata:

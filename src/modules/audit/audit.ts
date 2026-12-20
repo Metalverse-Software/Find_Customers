@@ -14,7 +14,11 @@ export type AuditAction =
   | "search_profile.created"
   | "search_profile.updated"
   | "search_profile.duplicated"
-  | "search_profile.deleted";
+  | "search_profile.deleted"
+  | "search_run.started"
+  | "search_run.cancelled"
+  | "provider.updated"
+  | "provider.checked";
 
 export const AUDIT_LABELS: Record<AuditAction, string> = {
   "workspace.created": "Çalışma alanı oluşturuldu",
@@ -28,6 +32,10 @@ export const AUDIT_LABELS: Record<AuditAction, string> = {
   "search_profile.updated": "Arama profili güncellendi",
   "search_profile.duplicated": "Arama profili kopyalandı",
   "search_profile.deleted": "Arama profili silindi",
+  "search_run.started": "Arama başlatıldı",
+  "search_run.cancelled": "Arama durduruldu",
+  "provider.updated": "Veri kaynağı ayarı değiştirildi",
+  "provider.checked": "Veri kaynağı bağlantısı test edildi",
 };
 
 export async function recordAudit(

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { StartRunButton } from "@/components/runs/run-controls";
 import { DeleteProfileButton, DuplicateProfileButton } from "@/components/search/profile-actions";
 import { Badge, Button, Card, Input, PageHeader, buttonClass } from "@/components/ui";
 import { formatDateTime } from "@/lib/tr/format";
@@ -17,6 +18,7 @@ export default async function SavedSearchesPage({ searchParams }: PageProps<"/ka
   const profiles = await listSearchProfiles(ctx.workspace.id, q);
   const canEdit = can(ctx.role, "search", "create");
   const canDeleteAny = can(ctx.role, "search", "delete");
+  const canRun = can(ctx.role, "search", "run");
 
   return (
     <>
@@ -83,9 +85,7 @@ export default async function SavedSearchesPage({ searchParams }: PageProps<"/ka
                         </Link>
                         <DuplicateProfileButton id={p.id} />
                         {canDelete ? <DeleteProfileButton id={p.id} name={p.name} /> : null}
-                        <Button type="button" disabled title="Arama çalıştırma Faz 3'te etkinleşecek">
-                          Çalıştır
-                        </Button>
+                        {canRun ? <StartRunButton profileId={p.id} /> : null}
                       </div>
                     ) : null}
                   </div>
@@ -111,8 +111,8 @@ export default async function SavedSearchesPage({ searchParams }: PageProps<"/ka
         </ul>
       )}
       <p className="text-xs text-muted">
-        Yeniden çalıştırma davranışı: Bir aramayı tekrar çalıştırmak yeni firmaları ekleyecek, daha önce bulunanların bilgilerini güncelleyecek; mevcut kayıtları silmeyecek
-        (Faz 3).
+        Yeniden çalıştırma: Her çalıştırma yeni bir arama işi oluşturur ve sonuçlarını ayrı saklar; önceki sonuçlar silinmez. Faz 4&apos;ten itibaren yeni bulunan firmalar
+        Potansiyel Müşteriler tablosuna eklenecek, zaten olanların bilgileri güncellenecek.
       </p>
     </>
   );

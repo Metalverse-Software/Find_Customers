@@ -1,0 +1,197 @@
+// Executes one search run. Used by the background worker; no "server-only" import.
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db as defaultDb, type Db } from "@/db";
+import { searchRuns, sourceRecords } from "@/db/schema";
+import { getAdapter as defaultGetAdapter } from "@/modules/providers/registry";
+import { ProviderError, type LeadSourceAdapter, type SourcePage } from "@/modules/providers/types";
+import { parseCriteria } from "@/modules/search/criteria";
+import { matchCompany } from "@/modules/search/match";
+import { addEvent, disabledProviderKeys, getRunById, touchProfileLastRun } from "./repo";
+import type { RunStatus } from "./status";
+
+export type RunnerDeps = {
+  db: Db;
+  getAdapter: (key: string) => LeadSourceAdapter | undefined;
+  sleep: (ms: number) => Promise<void>;
+  /** Attempts per page for transient errors, and the first backoff delay (doubles each time). */
+  maxAttempts: number;
+  backoffMs: number;
+};
+
+export const defaultDeps: RunnerDeps = {
+  db: defaultDb,
+  getAdapter: defaultGetAdapter,
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  maxAttempts: 3,
+  backoffMs: 1000,
+};
+
+async function cancelRequested(db: Db, runId: string): Promise<boolean> {
+  const [row] = await db.select({ c: searchRuns.cancelRequested }).from(searchRuns).where(eq(searchRuns.id, runId)).limit(1);
+  return row?.c ?? true;
+}
+
+/**
+ * Runs the search: asks each selected source for pages, filters every record with the
+ * criteria, stores it with provenance, and keeps counters and the event log up to date.
+ *
+ * Safe to call again for the same run (worker crash, queue retry): records are unique per
+ * (run, source, source record id), so nothing is stored twice.
+ */
+export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps): Promise<RunStatus | null> {
+  const { db } = deps;
+  const existing = await getRunById(runId, db);
+  if (!existing) return null;
+
+  // Claim the run. Finished or cancelled runs are left alone.
+  const [run] = await db
+    .update(searchRuns)
+    .set({ status: "running", startedAt: sql`coalesce(${searchRuns.startedAt}, now())`, attempts: sql`${searchRuns.attempts} + 1`, heartbeatAt: new Date() })
+    .where(and(eq(searchRuns.id, runId), inArray(searchRuns.status, ["queued", "running"]), eq(searchRuns.cancelRequested, false)))
+    .returning();
+  if (!run) {
+    if (existing.status === "queued" && existing.cancelRequested) {
+      await db.update(searchRuns).set({ status: "cancelled", finishedAt: new Date() }).where(eq(searchRuns.id, runId));
+      return "cancelled";
+    }
+    return existing.status as RunStatus;
+  }
+  if (run.attempts > 1) await addEvent(runId, "info", "İş yeniden başlatıldı; daha önce kaydedilen sonuçlar korunuyor.", null, db);
+
+  const parsed = parseCriteria(run.criteria);
+  if (!parsed.ok) {
+    await addEvent(runId, "error", "Arama kriterleri okunamadı.", null, db);
+    await finish(db, runId, "failed", run.profileId);
+    return "failed";
+  }
+  const criteria = parsed.criteria;
+  const disabled = await disabledProviderKeys(run.workspaceId, db);
+  const sources = [...new Set(run.sources)];
+  let usableSources = 0;
+  let failedSources = 0;
+  let cancelled = false;
+  let discoveredTotal = 0;
+
+  for (const key of sources) {
+    const adapter = deps.getAdapter(key);
+    if (!adapter) {
+      await addEvent(runId, "warning", `Bilinmeyen kaynak atlandı: ${key}`, key, db);
+      continue;
+    }
+    if (disabled.includes(key)) {
+      await addEvent(runId, "warning", `${adapter.displayName} bu çalışma alanında kapalı olduğu için atlandı.`, key, db);
+      continue;
+    }
+    const av = adapter.availability();
+    if (av.state !== "ready") {
+      const why = av.state === "not_configured" ? `yapılandırılmadı (${av.reason})` : `henüz eklenmedi (Faz ${av.phase})`;
+      await addEvent(runId, "warning", `${adapter.displayName} ${why}; bu kaynak atlandı.`, key, db);
+      continue;
+    }
+    usableSources++;
+    await addEvent(runId, "info", `${adapter.displayName} taranıyor.`, key, db);
+
+    let cursor: string | null = null;
+    let providerCount = 0;
+    let failed = false;
+    do {
+      if (await cancelRequested(db, runId)) {
+        cancelled = true;
+        break;
+      }
+      const remaining = criteria.maxResults - discoveredTotal;
+      if (remaining <= 0) break;
+
+      let page: SourcePage | null = null;
+      for (let attempt = 1; attempt <= deps.maxAttempts; attempt++) {
+        try {
+          page = await adapter.fetchPage(criteria, cursor, { maxResults: criteria.maxResults, attempt });
+          break;
+        } catch (err) {
+          const transient = err instanceof ProviderError ? err.transient : true;
+          const message = err instanceof ProviderError ? err.message : "Beklenmeyen bir hata oluştu.";
+          if (transient && attempt < deps.maxAttempts) {
+            const wait = deps.backoffMs * 2 ** (attempt - 1);
+            await addEvent(runId, "warning", `${message} ${Math.round(wait / 1000) || 1} sn sonra yeniden denenecek (${attempt + 1}/${deps.maxAttempts}).`, key, db);
+            await deps.sleep(wait);
+          } else {
+            await addEvent(runId, "error", `${adapter.displayName}: ${message} Bu kaynaktan alınan önceki sonuçlar korundu.`, key, db);
+            failed = true;
+            break;
+          }
+        }
+      }
+      if (!page) break;
+
+      let accepted = 0;
+      let rejected = 0;
+      let duplicates = 0;
+      for (const item of page.items.slice(0, remaining)) {
+        const match = matchCompany(criteria, item.company);
+        const inserted = await db
+          .insert(sourceRecords)
+          .values({
+            workspaceId: run.workspaceId,
+            runId,
+            providerKey: key,
+            providerRecordId: item.providerRecordId,
+            sourceUrl: item.sourceUrl,
+            isDemo: adapter.demo,
+            data: { company: item.company, fields: item.fields },
+            status: match.matched ? "accepted" : "rejected",
+            rejectReason: match.matched ? null : (match.rejectedBy ?? "criteria"),
+            match,
+          })
+          .onConflictDoNothing()
+          .returning({ id: sourceRecords.id });
+        if (inserted.length === 0) duplicates++;
+        else if (match.matched) accepted++;
+        else rejected++;
+      }
+      const seen = Math.min(page.items.length, remaining);
+      providerCount += seen;
+      discoveredTotal += seen;
+      await db
+        .update(searchRuns)
+        .set({
+          discovered: sql`${searchRuns.discovered} + ${seen}`,
+          accepted: sql`${searchRuns.accepted} + ${accepted}`,
+          rejected: sql`${searchRuns.rejected} + ${rejected}`,
+          duplicates: sql`${searchRuns.duplicates} + ${duplicates}`,
+          heartbeatAt: new Date(),
+          usage: sql`jsonb_set(${searchRuns.usage}, ${`{${key}}`}::text[], jsonb_build_object(
+            'requests', coalesce((${searchRuns.usage} -> ${key} ->> 'requests')::int, 0) + ${page.requests},
+            'estimatedCostUsd', coalesce((${searchRuns.usage} -> ${key} ->> 'estimatedCostUsd')::numeric, 0) + ${page.estimatedCostUsd ?? 0}
+          ))`,
+        })
+        .where(eq(searchRuns.id, runId));
+      cursor = page.nextCursor;
+    } while (cursor);
+
+    if (failed) failedSources++;
+    else if (!cancelled) await addEvent(runId, "info", `${adapter.displayName} tamamlandı: ${providerCount} kayıt alındı.`, key, db);
+    if (cancelled) break;
+  }
+
+  let status: RunStatus;
+  if (cancelled) {
+    await addEvent(runId, "info", "Arama kullanıcı isteğiyle durduruldu. O ana kadar bulunan sonuçlar korundu.", null, db);
+    status = "cancelled";
+  } else if (usableSources === 0) {
+    await addEvent(runId, "error", "Seçilen kaynakların hiçbiri şu anda kullanılamıyor. Veri Kaynakları sayfasını kontrol edin.", null, db);
+    status = "failed";
+  } else if (failedSources === usableSources && discoveredTotal === 0) {
+    status = "failed";
+  } else {
+    const [row] = await db.select({ w: searchRuns.warnings, e: searchRuns.errors }).from(searchRuns).where(eq(searchRuns.id, runId));
+    status = row && (row.w > 0 || row.e > 0) ? "completed_with_warnings" : "completed";
+  }
+  await finish(db, runId, status, run.profileId);
+  return status;
+}
+
+async function finish(db: Db, runId: string, status: RunStatus, profileId: string | null) {
+  const now = new Date();
+  await db.update(searchRuns).set({ status, finishedAt: now, heartbeatAt: now }).where(eq(searchRuns.id, runId));
+  await touchProfileLastRun(profileId, now, db);
+}

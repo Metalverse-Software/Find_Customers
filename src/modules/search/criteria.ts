@@ -14,7 +14,7 @@ export const CRITERIA_VERSION = 1;
 export const CONTACT_CHANNELS = ["phone", "email", "website", "address"] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
-export const SOURCE_IDS = ["google_places", "websites", "csv"] as const;
+export const SOURCE_IDS = ["demo", "google_places", "websites", "csv"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 export const LEGAL_TYPES = ["as", "ltd", "sahis", "kooperatif", "diger"] as const;
@@ -73,7 +73,8 @@ export const criteriaSchema = z.object({
     })
     .default({ mode: "all", minGroups: 1 }),
   sources: z.array(z.enum(SOURCE_IDS)).max(SOURCE_IDS.length).default([]),
-  maxResults: z.number().int().min(10).max(2000).default(200),
+  // Range is enforced by validateCriteria so the form can show a clear message while typing.
+  maxResults: z.number().int().min(0).max(100_000).default(200),
 });
 
 export type SearchCriteria = z.infer<typeof criteriaSchema>;
@@ -209,6 +210,7 @@ export function validateCriteria(c: SearchCriteria): CriteriaIssue[] {
   }
 
   // Sources
+  if (c.maxResults < 10 || c.maxResults > 2000) err("kaynaklar", "En fazla sonuç sayısı 10 ile 2.000 arasında olmalı.");
   if (!c.sources.length) warn("kaynaklar", "Henüz veri kaynağı seçilmedi. Profili kaydedebilirsiniz; aramayı başlatmak için en az bir kaynak gerekir.");
 
   return issues;

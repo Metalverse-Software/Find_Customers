@@ -19,6 +19,7 @@ export const LEGAL_TYPE_LABELS: Record<LegalType, string> = {
 };
 
 export const SOURCE_LABELS: Record<SourceId, string> = {
+  demo: "DEMO kaynak (örnek veri)",
   google_places: "Google Places",
   websites: "Firma web siteleri",
   csv: "CSV içe aktarma",
@@ -130,6 +131,8 @@ export function summarizeCriteria(c: SearchCriteria): string[] {
         : `Seçilen ${groups} kriter grubundan en az ${c.match.minGroups} tanesi sağlanmalı. Konum ve hariç tutma kuralları her zaman uygulanır.`,
     );
   }
+
+  if (c.sources.length) sentences.push(`Kaynaklar: ${trJoin(c.sources.map((k) => SOURCE_LABELS[k]))}.`);
 
   return sentences;
 }

@@ -21,6 +21,12 @@ COPY scripts ./scripts
 COPY tsconfig.json ./
 CMD ["pnpm", "db:migrate"]
 
+# Background worker: runs search jobs from the queue (pg-boss). Same source, run with tsx.
+FROM deps AS worker
+ENV NODE_ENV=production
+COPY . .
+CMD ["pnpm", "worker"]
+
 FROM node:22-bookworm-slim AS web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
