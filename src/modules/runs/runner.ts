@@ -6,8 +6,10 @@ import { getAdapter as defaultGetAdapter } from "@/modules/providers/registry";
 import { ProviderError, type LeadSourceAdapter, type SourcePage } from "@/modules/providers/types";
 import { parseCriteria } from "@/modules/search/criteria";
 import { matchCompany } from "@/modules/search/match";
+import { importRunToCompanies } from "@/modules/leads/import";
 import { addEvent, disabledProviderKeys, getRunById, touchProfileLastRun } from "./repo";
 import type { RunStatus } from "./status";
+import { formatNumber } from "@/lib/tr/format";
 
 export type RunnerDeps = {
   db: Db;
@@ -185,6 +187,20 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
   } else {
     const [row] = await db.select({ w: searchRuns.warnings, e: searchRuns.errors }).from(searchRuns).where(eq(searchRuns.id, runId));
     status = row && (row.w > 0 || row.e > 0) ? "completed_with_warnings" : "completed";
+  }
+  if (status !== "failed") {
+    try {
+      const r = await importRunToCompanies(runId, db);
+      if (r.created + r.updated + r.excluded > 0) {
+        const parts = [`${formatNumber(r.created)} yeni firma eklendi`, `${formatNumber(r.updated)} firma güncellendi`];
+        if (r.excluded) parts.push(`${formatNumber(r.excluded)} firma hariç tutulduğu için değiştirilmedi`);
+        await addEvent(runId, "info", `Potansiyel müşteriler: ${parts.join(", ")}.`, null, db);
+      }
+    } catch (err) {
+      console.error("[runner] firma aktarımı başarısız", err);
+      await addEvent(runId, "error", "Sonuçlar Potansiyel Müşteriler listesine aktarılamadı. Arama tekrar çalıştırılabilir.", null, db);
+      if (status === "completed") status = "completed_with_warnings";
+    }
   }
   await finish(db, runId, status, run.profileId);
   return status;

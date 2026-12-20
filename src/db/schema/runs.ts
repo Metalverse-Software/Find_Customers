@@ -35,6 +35,10 @@ export const searchRuns = pgTable(
     duplicates: integer("duplicates").notNull().default(0),
     warnings: integer("warnings").notNull().default(0),
     errors: integer("errors").notNull().default(0),
+    /** Phase 4: companies created / updated from this run's accepted records, and skipped as excluded. */
+    newCompanies: integer("new_companies").notNull().default(0),
+    updatedCompanies: integer("updated_companies").notNull().default(0),
+    excludedCompanies: integer("excluded_companies").notNull().default(0),
     /** Provider usage (requests made, estimated cost) where the provider reports it. */
     usage: jsonb("usage").$type<Record<string, { requests: number; estimatedCostUsd?: number }>>().notNull().default({}),
   },
