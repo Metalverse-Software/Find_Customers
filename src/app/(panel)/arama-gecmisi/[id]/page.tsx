@@ -92,6 +92,15 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
           <Stat label="Kaynakta tekrar eden" value={formatNumber(run.duplicates)} tone="muted" />
           <Stat label="Uyarı / hata" value={`${run.warnings} / ${run.errors}`} tone="muted" />
         </div>
+        {!active && run.status !== "failed" ? (
+          <p className="text-sm">
+            Potansiyel müşterilere aktarım: <strong>{formatNumber(run.newCompanies)}</strong> yeni firma, <strong>{formatNumber(run.updatedCompanies)}</strong> güncellenen firma
+            {run.excludedCompanies ? <>, {formatNumber(run.excludedCompanies)} hariç tutulmuş firma (değiştirilmedi)</> : null}.{" "}
+            <Link href="/musteriler?sirala=yeni" className="font-semibold text-brand-700 hover:underline">
+              Potansiyel Müşteriler’e git
+            </Link>
+          </p>
+        ) : null}
         <p className="text-xs text-muted">
           Yüzde göstergesi yok: kaynaklar toplam sonuç sayısını önceden bildirmediği için gerçek bir ilerleme oranı hesaplanamıyor.
         </p>
@@ -177,7 +186,7 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
             </div>
           )}
           <p className="text-xs text-muted">
-            İlk 200 kayıt gösteriliyor. Uygun kayıtlar Faz 4&apos;te tekilleştirilip Potansiyel Müşteriler tablosuna aktarılacak.
+            İlk 200 kayıt gösteriliyor. Uygun kayıtlar arama bitince tekilleştirilip Potansiyel Müşteriler tablosuna aktarılır.
           </p>
         </Card>
 

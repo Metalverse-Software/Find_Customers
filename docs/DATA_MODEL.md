@@ -45,18 +45,42 @@ Eşleştirme kuralları (`match.ts`): konum ve hariç tutmalar her zaman uygulan
 
 ### Kaynak izi (provenance)
 
-`source_records.data.fields` her alan için `{ sourceUrl, confidence, verified }` tutar. Kaynak, kaynak kayıt kimliği, adres ve toplanma zamanı satırın kendisindedir. Faz 4'te tekilleştirilmiş firma kayıtları bu satırlara bağlanacak; her alanın hangi kaynaktan geldiği firma sayfasında gösterilecek.
+`source_records.data.fields` her alan için `{ sourceUrl, confidence, verified }` tutar. Kaynak, kaynak kayıt kimliği, adres ve toplanma zamanı satırın kendisindedir. Tekilleştirilmiş firmalar `company_sources` ile bu satırlara bağlanır; firma sayfası her alanın yanında en yeni kaynağını ve güven derecesini gösterir.
 
 ## Veritabanı fonksiyonları ve uzantılar
 
-- `pg_trgm`: benzerlik ve `%sorgu%` aramalarını hızlandırır (Faz 4'te firma adı indeksleri).
+- `pg_trgm`: benzerlik ve `%sorgu%` aramalarını hızlandırır (`companies.search_key` üzerinde GIN trigram indeksi; olası tekrarlar için `similarity(name_norm)`).
 - `tr_normalize(text)`: NFC normalleştirme, Türkçe küçük harf (`tr-TR-x-icu`), ç/ğ/ı/ö/ş/ü/â/î/û sadeleştirme, harf ve rakam dışı karakterleri tek boşluğa indirme. IMMUTABLE olduğu için ifade indeksinde kullanılabilir.
+
+## Faz 4 tabloları
+
+| Tablo | Amaç | Önemli alanlar |
+| --- | --- | --- |
+| `companies` | Çalışma alanının tekilleştirilmiş firması (potansiyel müşteri) | `name`, `name_norm` (yasal ekler atılmış, Türkçe sadeleştirilmiş), `domain`, `website`, `description`, `sectors`, `categories`, `city_code`, `district`, `address`, `phones`, `emails` (sıralı; tabloda E-posta 1–3), `employees`, `legal_type`, `audience`, `is_demo`, `status`, `score`, `score_version`, `score_details`, `conflicts`, `last_run_id`, `first_seen_at`, `last_checked_at`, üretilmiş `search_key` |
+| `company_sources` | Firmanın hangi kaynak kayıtlarından oluştuğu | `source_record_id` (birincil anahtar), `company_id`, `run_id`, `match_rule` (new/domain/name_city) |
+| `company_status_history` | Durum değişiklikleri | `from_status`, `to_status`, `user_id`, `created_at` |
+| `company_notes` | Ekip notları | `body`, `user_id` |
+| `tags`, `company_tags` | Etiketler | `name_key = tr_normalize(name)` çalışma alanında tekil |
+| `lead_lists`, `lead_list_items` | Listeler | `name_key` tekil; `added_by`, `added_at` |
+| `scoring_settings` | Çalışma alanı puanlama kuralları | `weights`, `bands`, `version` |
+
+Firma durumları: `new` (Yeni), `reviewing` (İnceleniyor), `qualified` (Uygun), `contacted` (İletişime geçildi), `not_fit` (Uygun değil), `excluded` (Hariç tutuldu).
+
+### Tekilleştirme kuralları (`src/modules/leads/import.ts`)
+
+1. Aynı web sitesi alan adı (`www.` ve yol yok sayılır) → aynı firma.
+2. Alan adı yoksa ya da eşleşmezse: aynı `name_norm` ve aynı il → aynı firma.
+3. Aksi hâlde yeni firma.
+
+DEMO kayıtlar yalnızca DEMO firmalarla birleşir. Boş alanlar yeni kaynakla doldurulur, listeler (telefon, e-posta, kategori) tekrarsız birleştirilir. Tek değerli bir alan (ör. adres) kaynaklar arasında farklıysa ilk değer korunur ve alan `conflicts` içine yazılır; hiçbir değer sessizce üzerine yazılmaz. "Hariç tutuldu" durumundaki firmaların verisi değişmez, kaynak kaydı yalnızca izlenebilirlik için bağlanır. Aktarım çalışma alanı başına bir danışma kilidiyle (`pg_advisory_xact_lock`) sırayla yapılır ve tekrar çalıştırılabilir.
+
+### Puanlama (`src/modules/leads/scoring.ts`)
+
+Ölçütler ve varsayılan ağırlıklar: sektör 25, konum 20, büyüklük 10, anahtar kelime 15, web sitesi 10, iletişim kanalı 10, veri bütünlüğü 5, kaynak güvenilirliği 5. Aramada uygulanmayan ölçüt çıkarılır, kalan ağırlıklar 100'e ölçeklenir. Eksik bilgi 0 puan alır. Bantlar: Güçlü ≥ 80, İyi ≥ 60, Olası ≥ 40, altı Zayıf. Kurallar Ayarlar'dan değiştirildiğinde sürüm artar ve tüm puanlar yeniden hesaplanır (her firma, onu son güncelleyen aramanın kriterleriyle).
 
 ## Sonraki fazlarda eklenecekler (plan)
 
-- `search_criteria`, `search_runs` (Faz 2–3)
-- `companies`, `company_locations`, `contacts` (e-posta 1–3, telefon), `field_provenance` (her alanın kaynağı, alınma zamanı ve güven derecesi) (Faz 3–4)
-- `lead_lists`, `lead_list_items`, `lead_scores` (Faz 4)
 - `exports` (Faz 6)
+- Kişisel veri silme/anonimleştirme kayıtları (KVKK, Faz 6–7)
 
-Her firma alanı için kaynak kaydı tutulacak: hangi sağlayıcıdan, hangi adresten, ne zaman alındığı. Kaynağı olmayan değer gösterilmeyecek.
+Her firma alanı için kaynak kaydı tutulur: hangi sağlayıcıdan, hangi adresten, ne zaman alındığı. Kaynağı olmayan değer gösterilmez.

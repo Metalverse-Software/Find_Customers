@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, getPool } from "@/db";
 import { companies, companySources, organization, user } from "@/db/schema";
 import { importRunToCompanies } from "@/modules/leads/import";
+import { saveScoringRules } from "@/modules/leads/service";
 import type { LeadSourceAdapter, SourceItem } from "@/modules/providers/types";
 import { createRun, getRun, listRunEvents } from "@/modules/runs/repo";
 import { executeRun, type RunnerDeps } from "@/modules/runs/runner";
@@ -80,8 +81,8 @@ describe("arama sonuçlarını firmalara aktarma", () => {
     const rows = await list(ws);
     expect(rows.map((r) => r.name)).toEqual(["Anadolu Lojistik", "Boğaz Nakliyat"]);
     expect(rows[0]).toMatchObject({ domain: "anadolu.example", cityCode: "34", district: "Şişli", status: "new", isDemo: false, lastRunId: id });
-    expect(rows[0].score).toBeGreaterThan(rows[1].score!);
-    expect(rows[0].scoreDetails.length).toBeGreaterThan(0);
+    expect(rows[0].score!).toBeGreaterThan(rows[1].score!);
+    expect(rows[0].scoreDetails?.length).toBeGreaterThan(0);
     expect(await getRun(ws, id)).toMatchObject({ newCompanies: 2, updatedCompanies: 0 });
     const events = await listRunEvents(id);
     expect(events.some((e) => e.message.includes("2 yeni firma eklendi"))).toBe(true);
@@ -142,6 +143,18 @@ describe("arama sonuçlarını firmalara aktarma", () => {
     expect(await list(ws2)).toHaveLength(1);
     const [a] = await list(ws1);
     expect((await db.select().from(companies).where(and(eq(companies.id, a.id), eq(companies.workspaceId, ws2)))).length).toBe(0);
+  });
+
+  it("puanlama kuralları değişince puanlar yeniden hesaplanır", async () => {
+    const ws = await newWorkspace();
+    await run(ws, [source("websites", [item("a", { name: "Anadolu Lojistik" })])]);
+    const [before] = await list(ws);
+    const { rescored } = await saveScoringRules(ws, { weights: { industry: 0, location: 0, size: 0, keywords: 0, website: 100, contact: 0, completeness: 0, reliability: 0 }, bands: { strong: 80, good: 60, possible: 40 } }, userId);
+    expect(rescored).toBe(1);
+    const [after] = await list(ws);
+    expect(before.score).toBeGreaterThan(0);
+    expect(after).toMatchObject({ score: 0, scoreVersion: 2 });
+    expect(after.scoreDetails?.map((d) => d.dimension)).toEqual(["website"]);
   });
 
   it("Türkçe arama anahtarı aksansız eşleşir", async () => {

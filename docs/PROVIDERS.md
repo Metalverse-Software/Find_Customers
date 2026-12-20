@@ -23,7 +23,7 @@ Her alanın `confidence` değeri şu kuralla verilir:
 - **medium**: Kaynakta bulunan ama serbest metinden ayrıştırılan ya da kaynağın doğrulamadığı alan (ör. adres metni, kategori, telefon).
 - **low**: Dolaylı veya tahmine yakın alan (ör. tanıtım metni, çalışan sayısı aralığı).
 
-`verified` yalnızca değer ikinci, bağımsız bir kaynakla doğrulandığında `true` olur (Faz 4'te tekilleştirme sırasında).
+`verified` yalnızca değer ikinci, bağımsız bir kaynakla doğrulandığında `true` olur (gerçek kaynaklar bağlandığında, Faz 5'te iki bağımsız kaynağın aynı değeri vermesiyle).
 
 ## Kaynaklar
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { FieldProvenance } from "@/modules/providers/types";
 import { bandFor, DEFAULT_RULES, sanitizeRules, scoreCompany } from "@/modules/leads/scoring";
 import { emptyCriteria, normalizeCriteria } from "@/modules/search/criteria";
 import { matchCompany, type CandidateCompany } from "@/modules/search/match";
@@ -19,9 +20,9 @@ const full: CandidateCompany = {
   phones: ["+90 212 000 00 00"],
   emails: ["info@bogazici.example"],
 };
-const high = { sourceUrl: "https://kaynak.example", confidence: "high" as const, verified: false };
+const high: FieldProvenance = { sourceUrl: "https://kaynak.example", confidence: "high", verified: false };
 
-function score(company: CandidateCompany, fields: Record<string, typeof high> = { name: high }, rules = DEFAULT_RULES) {
+function score(company: CandidateCompany, fields: Record<string, FieldProvenance> = { name: high }, rules = DEFAULT_RULES) {
   return scoreCompany({ company, criteria, match: matchCompany(criteria, company), fields }, rules);
 }
 
@@ -48,7 +49,7 @@ describe("puanlama", () => {
   });
 
   it("düşük güvenli kaynak, güvenilirlik puanını düşürür", () => {
-    const low = { ...high, confidence: "low" as const };
+    const low: FieldProvenance = { ...high, confidence: "low" };
     expect(score(full, { name: low }).score).toBeLessThan(score(full).score);
   });
 

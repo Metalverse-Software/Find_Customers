@@ -2,7 +2,7 @@
 
 Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve anahtar kelimeyle firmaları bulur, kaynaklarını gösterir, puanlar ve dışa aktarır. Arayüz Türkçedir. Arama Türkçe karakterlere duyarsızdır: "sisli" yazınca "Şişli" de bulunur.
 
-> **Durum:** Faz 1–3 tamamlandı: altyapı, arama kriterleri ve kayıtlı aramalar, arka planda çalışan arama işleri. Şu an yalnızca **DEMO kaynak** (örnek veri) bağlı; gerçek kaynaklar Faz 5'te eklenecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
+> **Durum:** Faz 1–4 tamamlandı: altyapı, arama kriterleri ve kayıtlı aramalar, arka planda çalışan arama işleri, tekilleştirilmiş Potansiyel Müşteriler tablosu, puanlama, etiket ve listeler. Şu an yalnızca **DEMO kaynak** (örnek veri) bağlı; gerçek kaynaklar Faz 5'te eklenecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
 
 ## Faz 1'de neler var
 
@@ -29,6 +29,15 @@ Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve an
 - Çalışma alanı başına aynı anda en fazla 2, günde en fazla 50 arama (ayarlanabilir).
 - **Veri Kaynakları** ekranı: durum, desteklenen alanlar, sınırlar, maliyet, kullanım koşulları, bağlantı testi, kaynağı açma/kapama.
 - **DEMO kaynak**: Uygulamayı denemek için örnek firma üretir. Adları "Örnek …" ile başlar, adresler `.example` alan adını, telefonlar `+90 000` önekini kullanır ve her ekranda **DEMO** etiketiyle gösterilir. Gerçek değildir.
+
+## Faz 4'te neler var
+
+- Arama bitince uygun kayıtlar **tekilleştirilip** firmalara aktarılır (aynı alan adı ya da aynı ad + il). Çakışan bilgiler işaretlenir, üzerine yazılmaz.
+- **Potansiyel Müşteriler** tablosu: Firma, İl, İlçe, Adres, Web sitesi, Telefon, E-posta 1/2/3, Puan, Veri durumu, Durum, Son kontrol. Türkçe aksansız arama; il, sektör, durum, puan bandı, DEMO/gerçek, etiket ve liste filtreleri; sıralama; 50'lik sayfalar.
+- Toplu işlemler: durum değiştirme, etiketleme, listeye ekleme, hariç tutma (sayfadaki ya da filtreye uyan tüm firmalar).
+- **Firma sayfası**: her alanın kaynağı ve güven derecesi, puan açıklaması, kaynak kayıtları, durum geçmişi, notlar, etiketler, listeler, olası tekrar kayıtlar.
+- **Listeler** ve etiket yönetimi; **Ayarlar**'da puanlama ağırlıkları ve bantları (kaydedince puanlar yeniden hesaplanır).
+- Panel artık gerçek sayıları gösterir.
 
 ## Gereksinimler
 

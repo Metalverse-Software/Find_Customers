@@ -11,7 +11,7 @@ pnpm build       # üretim derlemesi
 
 Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir PostgreSQL 16 veritabanına bağlanır, migration'ları uygular ve tabloları temizler. **Bu veritabanı yalnızca testlere ayrılmış olmalıdır.**
 
-## Kapsam (Faz 1)
+## Kapsam
 
 | Dosya | Ne doğrular |
 | --- | --- |
@@ -25,10 +25,17 @@ Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir Postgr
 | `tests/integration/search-profiles.test.ts` | Profil kaydetme/güncelleme, Türkçe duyarsız tekil ad, çalışma alanı izolasyonu, kopya adı, bozuk kayıt |
 | `tests/unit/demo-provider.test.ts` | DEMO kaynak: tekrarlanabilir çıktı, gerçek olamayacak işaretler (Örnek, `.example`, `+90 000`), alan izi, benzetilmiş geçici hata |
 | `tests/integration/search-runs.test.ts` | İş yürütücü: süzme ve sayaçlar, geçici/kalıcı hata, kaynaklardan birinin çökmesi, kapalı kaynak, iptal, yeniden çalıştırmada çoğalmama, sonuç sınırı, çalışma alanı izolasyonu |
+| `tests/unit/lead-scoring.test.ts` | Puanlama: tam uyum 100, eksik bilgi puan kazandırmaz, tekrarlanabilirlik, güven derecesi etkisi, sıfır ağırlık, kural temizleme, bantlar |
+| `tests/unit/lead-merge.test.ts` | Alan adı sadeleştirme, boş alan doldurma, telefon/e-posta tekrarsız birleştirme, çakışma işaretleme |
+| `tests/unit/lead-filters.test.ts` | /musteriler sorgu parametrelerinin güvenli ayrıştırılması, kısa bağlantılar, veri bütünlüğü oranı |
+| `tests/integration/lead-import.test.ts` | Aramadan firmaya aktarım: elenenlerin alınmaması, alan adı ve ad + il ile tekilleştirme, DEMO/gerçek ayrımı, hariç tutulan firmanın korunması, tekrar çalıştırma, çalışma alanı izolasyonu, kurallar değişince yeniden puanlama |
+| `tests/integration/leads.test.ts` | Türkçe aksansız arama, filtreler ve sıralama, durum geçmişi, hariç tutulanların gizlenmesi, etiket ve liste tekilliği, başka çalışma alanına dokunulamaması, not silme yetkisi, olası tekrarlar, panel sayıları, kural sürümü |
 | `tests/integration/db.test.ts` | SQL `tr_normalize` = JS `trSearchKey`; çalışma alanı izolasyonu; tekil üyelik; cascade silme; bozuk davet kimliği |
 
 ## Elle yapılan uçtan uca kontrol
 
 Faz 1 sonunda üretim derlemesi üzerinde, başsız Chrome ile şu akış denendi: kayıt → panel → kullanıcı davet etme (bağlantı ekranda) → davet bağlantısıyla yeni hesap → daveti kabul → Araştırmacı menüsü → `/kullanicilar` için 403 → çıkış → yanlış şifre mesajı → doğru şifreyle giriş. 390, 800 ve 1440 piksel genişlikte yatay taşma olmadığı kontrol edildi.
 
-Faz 2'de bu akış Playwright ile otomatik teste dönüştürülecek.
+Faz 2–4'te her fazın sonunda aynı yöntemle (üretim derlemesi + gerçek işçi + başsız Chrome) şu akışlar denendi: kriter sihirbazı ve kayıtlı aramalar; aramayı başlatma, yeniden deneme, iptal; arama bitince firmaların aktarılması; Potansiyel Müşteriler tablosunda Türkçe arama, filtre, sayfa seçimi ve "filtreye uyan tümünü seç", toplu etiket ve listeye ekleme; firma sayfasında durum değiştirme, not ekleme, kaynak ipuçları; Ayarlar'da puanlama kurallarını kaydetme ve hatalı bant uyarısı; paneldeki gerçek sayılar. 390 ve 1440 piksel genişlikte sayfa düzeyinde yatay taşma olmadığı kontrol edildi.
+
+Bu tarayıcı senaryolarının depoya Playwright testi olarak eklenmesi Faz 7'ye (CI kurulumu) bırakıldı.

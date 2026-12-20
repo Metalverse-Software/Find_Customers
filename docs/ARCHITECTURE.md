@@ -25,6 +25,7 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
 2. İşçi işi alır ve `executeRun` çalışır: her kaynaktan sayfa sayfa sonuç ister, her kaydı `matchCompany` ile değerlendirir, `source_records` tablosuna yazar, sayaçları ve olay kaydını günceller. Her sayfadan önce iptal isteği kontrol edilir.
 3. Yürütücü tekrar çağrılabilir: işçi çökerse pg-boss işi yeniden dener; kayıtlar (iş, kaynak, kaynak kayıt kimliği) üçlüsüyle tekil olduğu için çoğalmaz. Bitmiş veya iptal edilmiş iş yeniden çalışmaz.
 4. Kuyruk iki fonksiyonun arkasındadır (`getBoss`, `enqueueRun`); başka bir kuyrukla değiştirilebilir.
+5. İş başarısız olmadıysa (iptal edilen dahil) `importRunToCompanies` uygun kayıtları tekilleştirip `companies` tablosuna aktarır, puanlar ve "N yeni firma eklendi, M firma güncellendi" olayını yazar. Aktarım hata verirse arama sonuçları kaybolmaz; iş "uyarılarla tamamlandı" olur ve yeniden çalıştırılabilir.
 
 İlerleme yüzdesi gösterilmez: kaynaklar toplam sonuç sayısını önceden bildirmez. Ekran 2 saniyede bir yenilenir ve "Kaynaklar taranıyor" gibi dürüst bir durum metni gösterir.
 
@@ -63,6 +64,8 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
 - **`authInterrupts` deneysel özelliği açık**, `forbidden()` ile gerçek 403 sayfası göstermek için.
 - **Better Auth tabloları uuid kimlik kullanır** (`generateId: "uuid"`), böylece kendi tablolarımızla yabancı anahtar ilişkisi kurulabilir.
 - **Özet metni doğrudan düzenlenmez.** Tasarımda özet metninin düzenlenip kriterlere geri yansıtılması önerilmişti; bu, doğal dil çözümlemesi (yapay zekâ) gerektirdiği için ertelendi. Özetteki her bölümden ilgili adıma "Düzenle" ile dönülür.
+- **Firma birleştirme elle yapılmaz (şimdilik).** Otomatik kurallar (alan adı, ad + il) dışında kalan benzer kayıtlar firma sayfasında "Olası tekrar kayıtlar" olarak gösterilir; kullanıcı birini "Hariç tutuldu" yapabilir. Elle iki firmayı tek kayda birleştirme sonraki bir sürüme bırakıldı.
+- **Hariç tutulan firmalar varsayılan görünümde gizlidir** ve yeni aramalar verilerini değiştirmez.
 - **Kayıt sırasında çalışma alanı oluşturulur.** Davet bağlantısıyla kaydolan kişi ise yeni alan açmaz, davet edildiği alana katılır.
 
 ## Klasörler
@@ -75,7 +78,8 @@ src/components          arayüz bileşenleri ve formlar
 src/db/schema           Drizzle şemaları (auth.ts Better Auth CLI ile üretilir)
 src/data                il/ilçe listesi (81/973) ve sektör listesi
 src/lib                 ortam değişkenleri, auth, e-posta, Türkçe yardımcılar
-src/modules             iş mantığı: auth, workspace, audit
+src/modules             iş mantığı: auth, workspace, audit, search, runs, providers, leads
+src/worker              arka plan işçisi (pnpm worker)
 drizzle/                SQL migration'lar
 tests/unit, tests/integration
 ```
