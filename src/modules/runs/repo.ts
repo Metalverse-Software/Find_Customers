@@ -140,3 +140,16 @@ export async function upsertProviderSetting(
     .values({ workspaceId, providerKey, ...values })
     .onConflictDoUpdate({ target: [providerSettings.workspaceId, providerSettings.providerKey], set: values });
 }
+
+/** Paid requests one source made since `since`, across all workspaces (the API key is shared). */
+export async function providerRequestsSince(providerKey: string, since: Date, db: Db = defaultDb): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`coalesce(sum((${searchRuns.usage} -> ${providerKey} ->> 'requests')::int), 0)::int` })
+    .from(searchRuns)
+    .where(gte(searchRuns.createdAt, since));
+  return row?.n ?? 0;
+}
+
+export function startOfMonth(now = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}

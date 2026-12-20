@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { ProviderControls } from "@/components/runs/provider-controls";
 import { DemoBadge } from "@/components/runs/run-badges";
 import { Badge, Card, PageHeader } from "@/components/ui";
-import { formatDateTime } from "@/lib/tr/format";
+import { formatDateTime, formatNumber } from "@/lib/tr/format";
 import { can } from "@/modules/auth/permissions";
 import { listAdapters } from "@/modules/providers/registry";
 import { FIELD_LABELS } from "@/modules/providers/types";
-import { listProviderSettings } from "@/modules/runs/repo";
+import { listProviderSettings, providerRequestsSince, startOfMonth } from "@/modules/runs/repo";
 import { requirePermission } from "@/modules/workspace/context";
 
 export const metadata: Metadata = { title: "Veri Kaynakları" };
@@ -15,6 +15,12 @@ export default async function ProvidersPage() {
   const ctx = await requirePermission("provider", "read");
   const settings = new Map((await listProviderSettings(ctx.workspace.id)).map((s) => [s.providerKey, s]));
   const canManage = can(ctx.role, "provider", "manage");
+  const adapters = listAdapters();
+  const usage = new Map(
+    await Promise.all(
+      adapters.filter((a) => a.monthlyRequestLimit?.() != null).map(async (a) => [a.key, await providerRequestsSince(a.key, startOfMonth())] as const),
+    ),
+  );
 
   return (
     <>
@@ -23,7 +29,7 @@ export default async function ProvidersPage() {
         description="Aramalarda kullanılabilecek kaynaklar, durumları ve sınırlamaları. API anahtarları sunucu ortam değişkenlerinde tutulur ve burada gösterilmez."
       />
       <ul className="flex flex-col gap-4">
-        {listAdapters().map((a) => {
+        {adapters.map((a) => {
           const av = a.availability();
           const s = settings.get(a.key);
           const enabled = s?.enabled ?? true;
@@ -76,6 +82,14 @@ export default async function ProvidersPage() {
                     <dt className="font-semibold">Kullanım koşulları</dt>
                     <dd className="text-muted">{cap.terms}</dd>
                   </div>
+                  {usage.has(a.key) ? (
+                    <div>
+                      <dt className="font-semibold">Bu ayki kullanım (tüm çalışma alanları)</dt>
+                      <dd className="text-muted">
+                        {formatNumber(usage.get(a.key)!)} / {formatNumber(a.monthlyRequestLimit!()!)} istek
+                      </dd>
+                    </div>
+                  ) : null}
                   <div>
                     <dt className="font-semibold">Son bağlantı testi</dt>
                     <dd className="text-muted">

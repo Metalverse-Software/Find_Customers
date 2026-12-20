@@ -59,7 +59,13 @@ function provenanceFor(evidence: Evidence[], field: string): { ev: Evidence; p: 
 function SourceHint({ evidence, field }: { evidence: Evidence[]; field: string }) {
   const found = provenanceFor(evidence, field);
   if (!found) return null;
-  const name = getAdapter(found.ev.providerKey)?.displayName ?? found.ev.providerKey;
+  // Google requires the "Google Maps" attribution wherever its content is shown without a map.
+  const fromMaps = found.p.sourceUrl?.startsWith("https://www.google.com/maps") ?? false;
+  const name = fromMaps
+    ? "Google Maps"
+    : found.ev.providerKey === "google_places"
+      ? "Firmanın web sitesi"
+      : (getAdapter(found.ev.providerKey)?.displayName ?? found.ev.providerKey);
   return (
     <span className="text-xs text-subtle">
       Kaynak: {found.p.sourceUrl ? (
@@ -111,6 +117,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
   const band = bandFor(company.score, rules.bands);
   const outdated = company.scoreVersion !== null && company.scoreVersion !== rules.version;
   const runs = [...new Map(evidence.map((e) => [e.runId, e])).values()];
+  const mapsLink = evidence.find((e) => e.providerKey === "google_places" && e.sourceUrl)?.sourceUrl ?? null;
 
   return (
     <>
@@ -124,6 +131,11 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
         description={[sectors[0] ?? company.categories[0], province && company.district ? `${province} / ${company.district}` : province].filter(Boolean).join(" · ") || undefined}
         actions={
           <span className="flex items-center gap-2">
+            {mapsLink ? (
+              <a href={mapsLink} target="_blank" rel="noopener noreferrer nofollow" className={buttonClass("secondary")}>
+                Google Maps&apos;te aç
+              </a>
+            ) : null}
             {company.isDemo ? <DemoBadge /> : null}
             <CompanyStatusBadge status={company.status} />
           </span>

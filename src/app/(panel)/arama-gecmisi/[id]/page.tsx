@@ -161,7 +161,16 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
                       <tr key={r.id} className="border-b border-line align-top last:border-0">
                         <td className="py-2.5 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold">
-                            {c.name} {r.isDemo ? <DemoBadge /> : null}
+                            {c.name ? (
+                              c.name
+                            ) : r.sourceUrl ? (
+                              <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-brand-700 underline">
+                                Google Maps kaydı
+                              </a>
+                            ) : (
+                              <span className="text-muted">Adı saklanmayan kayıt</span>
+                            )}{" "}
+                            {r.isDemo ? <DemoBadge /> : null}
                           </div>
                           <div className="text-xs text-muted">
                             {getAdapter(r.providerKey)?.displayName ?? r.providerKey} · {formatDateTime(r.collectedAt)}

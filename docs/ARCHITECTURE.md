@@ -25,7 +25,8 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
 2. İşçi işi alır ve `executeRun` çalışır: her kaynaktan sayfa sayfa sonuç ister, her kaydı `matchCompany` ile değerlendirir, `source_records` tablosuna yazar, sayaçları ve olay kaydını günceller. Her sayfadan önce iptal isteği kontrol edilir.
 3. Yürütücü tekrar çağrılabilir: işçi çökerse pg-boss işi yeniden dener; kayıtlar (iş, kaynak, kaynak kayıt kimliği) üçlüsüyle tekil olduğu için çoğalmaz. Bitmiş veya iptal edilmiş iş yeniden çalışmaz.
 4. Kuyruk iki fonksiyonun arkasındadır (`getBoss`, `enqueueRun`); başka bir kuyrukla değiştirilebilir.
-5. İş başarısız olmadıysa (iptal edilen dahil) `importRunToCompanies` uygun kayıtları tekilleştirip `companies` tablosuna aktarır, puanlar ve "N yeni firma eklendi, M firma güncellendi" olayını yazar. Aktarım hata verirse arama sonuçları kaybolmaz; iş "uyarılarla tamamlandı" olur ve yeniden çalıştırılabilir.
+5. Kaynak `storable` uyguluyorsa her kayıt saklanmadan önce ondan geçer (Google Places: Google içeriği atılır, uygun kayıtların web sitesi okunur). Bu adım yavaş olabildiği için her 5 kayıtta bir iptal isteği ve kalp atışı kontrol edilir; kaynağın aylık istek sınırı her sayfadan önce denetlenir.
+6. İş başarısız olmadıysa (iptal edilen dahil) `importRunToCompanies` uygun kayıtları tekilleştirip `companies` tablosuna aktarır, puanlar ve "N yeni firma eklendi, M firma güncellendi" olayını yazar. Aktarım hata verirse arama sonuçları kaybolmaz; iş "uyarılarla tamamlandı" olur ve yeniden çalıştırılabilir.
 
 İlerleme yüzdesi gösterilmez: kaynaklar toplam sonuç sayısını önceden bildirmez. Ekran 2 saniyede bir yenilenir ve "Kaynaklar taranıyor" gibi dürüst bir durum metni gösterir.
 

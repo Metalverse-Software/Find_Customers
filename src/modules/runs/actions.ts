@@ -10,7 +10,7 @@ import { hasErrors, validateCriteria } from "@/modules/search/criteria";
 import { getSearchProfile } from "@/modules/search/profiles";
 import { getWorkspaceContext } from "@/modules/workspace/context";
 import { enqueueRun } from "./queue";
-import { countActiveRuns, countRunsSince, createRun, disabledProviderKeys, requestCancel } from "./repo";
+import { countActiveRuns, countRunsSince, createRun, disabledProviderKeys, providerRequestsSince, requestCancel, startOfMonth } from "./repo";
 
 const MAX_ACTIVE = () => Number(process.env.MAX_ACTIVE_RUNS_PER_WORKSPACE ?? 2);
 const MAX_PER_DAY = () => Number(process.env.MAX_RUNS_PER_DAY ?? 50);
@@ -32,6 +32,14 @@ export async function startRun(profileId: string): Promise<{ error: string } | {
     .filter((a) => a && a.availability().state === "ready" && !disabled.includes(a.key));
   if (usable.length === 0) {
     return { error: "Seçili kaynakların hiçbiri şu anda kullanılamıyor. Profilde DEMO kaynağı veya bağlı bir kaynak seçin." };
+  }
+  const overLimit: string[] = [];
+  for (const a of usable) {
+    const limit = a!.monthlyRequestLimit?.() ?? null;
+    if (limit !== null && (await providerRequestsSince(a!.key, startOfMonth())) >= limit) overLimit.push(a!.displayName);
+  }
+  if (overLimit.length === usable.length) {
+    return { error: `${overLimit.join(", ")} için bu ayki istek sınırı doldu. Yöneticiniz sınırı artırabilir ya da ay başını bekleyebilirsiniz.` };
   }
   if ((await countActiveRuns(ctx.workspace.id)) >= MAX_ACTIVE()) {
     return { error: `Aynı anda en fazla ${MAX_ACTIVE()} arama çalışabilir. Biri bitince tekrar deneyin.` };

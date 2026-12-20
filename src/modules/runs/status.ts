@@ -27,6 +27,7 @@ export const REJECT_REASON_LABELS: Record<string, string> = {
   excludedKeyword: "Hariç tutulan kelime geçiyor",
   excludedName: "Firma adında hariç tutulan ifade var",
   criteria: "Kriterlerle uyuşmuyor",
+  not_storable: "Saklanabilir bilgi yok (Google verisi saklanmıyor; firmanın sitesinden bilgi alınamadı)",
 };
 
 /** Seconds between start and finish (or now, for active runs). Null before the run starts. */

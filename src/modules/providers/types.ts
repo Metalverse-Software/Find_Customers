@@ -37,6 +37,18 @@ export type SourceItem = {
   fields: Partial<Record<CompanyField, FieldProvenance>>;
 };
 
+/**
+ * What of an item may be kept in the database. Sources whose terms forbid storing their
+ * content return only what is allowed (plus what the company publishes on its own site).
+ * A matched item whose stored company has no name is not added to the leads.
+ */
+export type StoredItem = {
+  company: Partial<CandidateCompany>;
+  fields: Partial<Record<CompanyField, FieldProvenance>>;
+  /** Why some data could not be kept, shown in the run log. */
+  note?: string | null;
+};
+
 export type SourcePage = {
   items: SourceItem[];
   /** Opaque cursor for the next page; null when the source has no more results. */
@@ -93,5 +105,9 @@ export interface LeadSourceAdapter {
   capabilities(): SourceCapabilities;
   /** Fetches one page. The runner owns paging, retries, cancellation and limits. */
   fetchPage(criteria: SearchCriteria, cursor: string | null, ctx: PageContext): Promise<SourcePage>;
+  /** Optional: paid requests allowed per calendar month across the whole installation. */
+  monthlyRequestLimit?(): number | null;
+  /** Optional: reduces an item to what may be stored. Default: the whole item is stored. */
+  storable?(item: SourceItem, opts: { accepted: boolean }): Promise<StoredItem>;
   healthCheck(): Promise<HealthResult>;
 }

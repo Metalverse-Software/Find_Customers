@@ -2,7 +2,7 @@
 
 Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve anahtar kelimeyle firmaları bulur, kaynaklarını gösterir, puanlar ve dışa aktarır. Arayüz Türkçedir. Arama Türkçe karakterlere duyarsızdır: "sisli" yazınca "Şişli" de bulunur.
 
-> **Durum:** Faz 1–4 tamamlandı: altyapı, arama kriterleri ve kayıtlı aramalar, arka planda çalışan arama işleri, tekilleştirilmiş Potansiyel Müşteriler tablosu, puanlama, etiket ve listeler. Şu an yalnızca **DEMO kaynak** (örnek veri) bağlı; gerçek kaynaklar Faz 5'te eklenecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
+> **Durum:** Faz 1–5 tamamlandı: altyapı, arama kriterleri ve kayıtlı aramalar, arka planda çalışan arama işleri, tekilleştirilmiş Potansiyel Müşteriler tablosu, puanlama, etiket ve listeler, Google Places ve firma web sitelerini okuma. Şu an yalnızca **DEMO kaynak** (örnek veri) bağlı; gerçek kaynaklar Faz 5'te eklenecek. Uygulama hiçbir yerde örnek veya uydurma veri göstermez.
 
 ## Faz 1'de neler var
 
@@ -38,6 +38,22 @@ Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve an
 - **Firma sayfası**: her alanın kaynağı ve güven derecesi, puan açıklaması, kaynak kayıtları, durum geçmişi, notlar, etiketler, listeler, olası tekrar kayıtlar.
 - **Listeler** ve etiket yönetimi; **Ayarlar**'da puanlama ağırlıkları ve bantları (kaydedince puanlar yeniden hesaplanır).
 - Panel artık gerçek sayıları gösterir.
+
+## Faz 5'te neler var
+
+- **Google Places (New)** bağdaştırıcısı: sektör × il/ilçe Türkçe metin sorguları, sayfalama, il/ilçe eşleme, istek ve tahmini maliyet takibi, aylık istek sınırı, bağlantı testi.
+- **Firma web sitelerini okuma**: robots.txt'e uyar, site başına en fazla 3 sayfa, özel ağ adreslerine gitmez; firmanın kendi alan adındaki kurumsal e-postaları (info@, satis@ …) ve telefonları alır.
+- **Google şartlarına uygun saklama** (varsayılan): Google yalnızca firmaları bulmak ve süzmek için kullanılır, yalnızca `place_id` saklanır; kaydedilen bilgiler firmanın kendi sitesinden gelir. Ayrıntı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
+- Anahtar yokken **örnek mod**: açıkça DEMO işaretli örnek Google yanıtları ve örnek siteler.
+
+### Google Places anahtarını bağlama
+
+1. [Google Cloud Console](https://console.cloud.google.com/)'da bir proje açın, faturalandırmayı etkinleştirin.
+2. "APIs & Services › Library" bölümünden **Places API (New)** hizmetini etkinleştirin.
+3. "Credentials › Create credentials › API key" ile anahtar oluşturun. Anahtarı **yalnızca Places API (New)** ile ve sunucunuzun IP adresiyle sınırlayın.
+4. "Billing › Budgets & alerts" bölümünden aylık bütçe uyarısı kurun.
+5. Anahtarı sohbete değil, sunucudaki `.env` dosyasına yazın: `GOOGLE_PLACES_API_KEY=...`, sonra `docker compose up -d` ile yeniden başlatın.
+6. Veri Kaynakları › Google Places › "Bağlantıyı test et" (bu test ücretsiz kaleme girer).
 
 ## Gereksinimler
 

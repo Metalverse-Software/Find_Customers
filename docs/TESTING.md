@@ -30,6 +30,9 @@ Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir Postgr
 | `tests/unit/lead-filters.test.ts` | /musteriler sorgu parametrelerinin güvenli ayrıştırılması, kısa bağlantılar, veri bütünlüğü oranı |
 | `tests/integration/lead-import.test.ts` | Aramadan firmaya aktarım: elenenlerin alınmaması, alan adı ve ad + il ile tekilleştirme, DEMO/gerçek ayrımı, hariç tutulan firmanın korunması, tekrar çalıştırma, çalışma alanı izolasyonu, kurallar değişince yeniden puanlama |
 | `tests/integration/leads.test.ts` | Türkçe aksansız arama, filtreler ve sıralama, durum geçmişi, hariç tutulanların gizlenmesi, etiket ve liste tekilliği, başka çalışma alanına dokunulamaması, not silme yetkisi, olası tekrarlar, panel sayıları, kural sürümü |
+| `tests/unit/website-reader.test.ts` | robots.txt kuralları, JSON-LD ad/adres, kurumsal e-posta süzme (kişisel adresler alınmaz), Türk telefon biçimi, iletişim bağlantıları, başka siteye yönlendirmeyi izlememe, SSRF koruması, örnek siteler |
+| `tests/unit/google-places.test.ts` | Sorgu üretimi, adres bileşenlerinden il/ilçe, kayıt eşleme, istek başlıkları/alan maskesi/gövde, hata sınıflandırma, örnek mod sayfalaması, ids_only ve full saklama modları |
+| `tests/integration/google-runs.test.ts` | Örnek modda uçtan uca arama: elenen kayıtlarda yalnızca place_id, uygun kayıtların site kaynaklı saklanması, saklanamayanların eklenmemesi, aylık istek sınırı |
 | `tests/integration/db.test.ts` | SQL `tr_normalize` = JS `trSearchKey`; çalışma alanı izolasyonu; tekil üyelik; cascade silme; bozuk davet kimliği |
 
 ## Elle yapılan uçtan uca kontrol

@@ -1,5 +1,6 @@
 import type { SourceId } from "@/modules/search/criteria";
 import { demoAdapter } from "./demo";
+import { googlePlacesAdapter } from "./google/places";
 import { ProviderError, type LeadSourceAdapter, type SourceCapabilities } from "./types";
 
 /** Sources listed in the UI but delivered in a later phase. They never return data. */
@@ -20,15 +21,8 @@ function planned(key: SourceId, displayName: string, description: string, phase:
 
 const ADAPTERS: LeadSourceAdapter[] = [
   demoAdapter,
-  planned("google_places", "Google Places", "Google Haritalar'daki işletme kayıtları (resmî API).", 5, {
-    countries: ["TR"],
-    nativeFilters: ["Anahtar kelime / kategori", "Konum (yaklaşık)"],
-    fields: ["name", "categories", "address", "location", "website", "phones"],
-    limits: "Sorgu başına en fazla 60 sonuç (Text Search).",
-    cost: "Sorgu başına ücretlendirilir; Google Cloud faturalandırması gerekir.",
-    terms: "Yalnızca place_id kalıcı saklanabilir; diğer alanlar gösterimde yenilenmelidir.",
-  }),
-  planned("websites", "Firma web siteleri", "Firmaların kendi sitelerindeki İletişim ve Hakkımızda sayfaları.", 5, {
+  googlePlacesAdapter,
+  planned("websites", "Firma web siteleri (ayrı kaynak olarak)", "Kendi web sitesi listenizi taratma. Google Places sonuçlarının siteleri zaten otomatik okunur; liste yükleme CSV ile gelecek.", 6, {
     countries: ["TR"],
     nativeFilters: [],
     fields: ["description", "emails", "phones", "address"],

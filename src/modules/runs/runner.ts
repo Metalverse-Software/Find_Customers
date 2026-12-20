@@ -7,7 +7,7 @@ import { ProviderError, type LeadSourceAdapter, type SourcePage } from "@/module
 import { parseCriteria } from "@/modules/search/criteria";
 import { matchCompany } from "@/modules/search/match";
 import { importRunToCompanies } from "@/modules/leads/import";
-import { addEvent, disabledProviderKeys, getRunById, touchProfileLastRun } from "./repo";
+import { addEvent, disabledProviderKeys, getRunById, providerRequestsSince, startOfMonth, touchProfileLastRun } from "./repo";
 import type { RunStatus } from "./status";
 import { formatNumber } from "@/lib/tr/format";
 
@@ -103,6 +103,11 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
       }
       const remaining = criteria.maxResults - discoveredTotal;
       if (remaining <= 0) break;
+      const limit = adapter.monthlyRequestLimit?.() ?? null;
+      if (limit !== null && (await providerRequestsSince(key, startOfMonth(), db)) >= limit) {
+        await addEvent(runId, "warning", `${adapter.displayName} için bu ayki ${formatNumber(limit)} istek sınırına ulaşıldı; bu kaynak durduruldu. Sınırı GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT ile değiştirebilirsiniz.`, key, db);
+        break;
+      }
 
       let page: SourcePage | null = null;
       for (let attempt = 1; attempt <= deps.maxAttempts; attempt++) {
@@ -128,8 +133,42 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
       let accepted = 0;
       let rejected = 0;
       let duplicates = 0;
+      let notStorable = 0;
+      let slowSteps = 0;
+      let processed = 0;
       for (const item of page.items.slice(0, remaining)) {
+        processed++;
         const match = matchCompany(criteria, item.company);
+        let stored: { company: unknown; fields: unknown } = { company: item.company, fields: item.fields };
+        let status: "accepted" | "rejected" = match.matched ? "accepted" : "rejected";
+        let rejectReason: string | null = match.matched ? null : (match.rejectedBy ?? "criteria");
+        if (adapter.storable) {
+          // Skip the (possibly slow) storage step for records this run already has.
+          const [exists] = await db
+            .select({ id: sourceRecords.id })
+            .from(sourceRecords)
+            .where(and(eq(sourceRecords.runId, runId), eq(sourceRecords.providerKey, key), eq(sourceRecords.providerRecordId, item.providerRecordId)))
+            .limit(1);
+          if (exists) {
+            duplicates++;
+            continue;
+          }
+          // Reading websites is slow: keep the heartbeat fresh and honour "stop" between items.
+          if (++slowSteps % 5 === 0) {
+            await db.update(searchRuns).set({ heartbeatAt: new Date() }).where(eq(searchRuns.id, runId));
+            if (await cancelRequested(db, runId)) {
+              processed--;
+              break;
+            }
+          }
+          const s = await adapter.storable(item, { accepted: match.matched });
+          stored = { company: s.company, fields: s.fields };
+          if (match.matched && !s.company.name) {
+            status = "rejected";
+            rejectReason = "not_storable";
+            notStorable++;
+          }
+        }
         const inserted = await db
           .insert(sourceRecords)
           .values({
@@ -139,18 +178,27 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
             providerRecordId: item.providerRecordId,
             sourceUrl: item.sourceUrl,
             isDemo: adapter.demo,
-            data: { company: item.company, fields: item.fields },
-            status: match.matched ? "accepted" : "rejected",
-            rejectReason: match.matched ? null : (match.rejectedBy ?? "criteria"),
+            data: stored,
+            status,
+            rejectReason,
             match,
           })
           .onConflictDoNothing()
           .returning({ id: sourceRecords.id });
         if (inserted.length === 0) duplicates++;
-        else if (match.matched) accepted++;
+        else if (status === "accepted") accepted++;
         else rejected++;
       }
-      const seen = Math.min(page.items.length, remaining);
+      if (notStorable) {
+        await addEvent(
+          runId,
+          "info",
+          `${notStorable} uygun kayıt eklenmedi: web sitesi yok, sitesine ulaşılamadı veya sitede firma bilgisi bulunamadı (Google verisi saklanmıyor).`,
+          key,
+          db,
+        );
+      }
+      const seen = processed;
       providerCount += seen;
       discoveredTotal += seen;
       await db
