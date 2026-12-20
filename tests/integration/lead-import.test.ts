@@ -130,7 +130,7 @@ describe("arama sonuçlarını firmalara aktarma", () => {
   it("tekrar çalıştırıldığında hiçbir şeyi iki kez bağlamaz", async () => {
     const ws = await newWorkspace();
     const id = await run(ws, [source("websites", [item("a", { name: "Anadolu Lojistik" })])]);
-    expect(await importRunToCompanies(id, db)).toEqual({ created: 0, updated: 0, excluded: 0 });
+    expect(await importRunToCompanies(id, db)).toEqual({ created: 0, updated: 0, excluded: 0, suppressed: 0 });
     expect(await list(ws)).toHaveLength(1);
   });
 

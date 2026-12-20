@@ -33,6 +33,10 @@ Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir Postgr
 | `tests/unit/website-reader.test.ts` | robots.txt kuralları, JSON-LD ad/adres, kurumsal e-posta süzme (kişisel adresler alınmaz), Türk telefon biçimi, iletişim bağlantıları, başka siteye yönlendirmeyi izlememe, SSRF koruması, örnek siteler |
 | `tests/unit/google-places.test.ts` | Sorgu üretimi, adres bileşenlerinden il/ilçe, kayıt eşleme, istek başlıkları/alan maskesi/gövde, hata sınıflandırma, örnek mod sayfalaması, ids_only ve full saklama modları |
 | `tests/integration/google-runs.test.ts` | Örnek modda uçtan uca arama: elenen kayıtlarda yalnızca place_id, uygun kayıtların site kaynaklı saklanması, saklanamayanların eklenmemesi, aylık istek sınırı |
+| `tests/unit/exports-format.test.ts` | Formül enjeksiyonu koruması, CSV (BOM, `;`, CRLF, tırnaklama, ondalık virgül), XLSX paketinin içeriği |
+| `tests/unit/csv-parse.test.ts` | UTF-8/Windows-1254 kodlama, ayırıcı bulma, tırnaklı alanlar, Türkçe başlık eşleme, satırdan firma (il kodu/adı, ilçe, telefon, kişisel e-postaların atılması) |
+| `tests/unit/compliance.test.ts` | Engelleme anahtarları, firma eşleşmesi, saklama süresi sınırları |
+| `tests/integration/compliance.test.ts` | CSV listesinin yüklenip aramada süzülmesi, web siteleri kaynağı, engellenen kaydın saklanmaması, engellemenin mevcut firmaya uygulanması, silme talebi, dışa aktarma (hariç tutulan/engellenen/örnek kayıtlar, kayıt tutma), saklama temizliği |
 | `tests/integration/db.test.ts` | SQL `tr_normalize` = JS `trSearchKey`; çalışma alanı izolasyonu; tekil üyelik; cascade silme; bozuk davet kimliği |
 
 ## Elle yapılan uçtan uca kontrol
@@ -40,5 +44,7 @@ Entegrasyon testleri `.env.test` içindeki `DATABASE_URL` ile gerçek bir Postgr
 Faz 1 sonunda üretim derlemesi üzerinde, başsız Chrome ile şu akış denendi: kayıt → panel → kullanıcı davet etme (bağlantı ekranda) → davet bağlantısıyla yeni hesap → daveti kabul → Araştırmacı menüsü → `/kullanicilar` için 403 → çıkış → yanlış şifre mesajı → doğru şifreyle giriş. 390, 800 ve 1440 piksel genişlikte yatay taşma olmadığı kontrol edildi.
 
 Faz 2–4'te her fazın sonunda aynı yöntemle (üretim derlemesi + gerçek işçi + başsız Chrome) şu akışlar denendi: kriter sihirbazı ve kayıtlı aramalar; aramayı başlatma, yeniden deneme, iptal; arama bitince firmaların aktarılması; Potansiyel Müşteriler tablosunda Türkçe arama, filtre, sayfa seçimi ve "filtreye uyan tümünü seç", toplu etiket ve listeye ekleme; firma sayfasında durum değiştirme, not ekleme, kaynak ipuçları; Ayarlar'da puanlama kurallarını kaydetme ve hatalı bant uyarısı; paneldeki gerçek sayılar. 390 ve 1440 piksel genişlikte sayfa düzeyinde yatay taşma olmadığı kontrol edildi.
+
+Faz 6'da: CSV yükleme (sütun eşleme önizlemesi), yalnızca CSV kaynağıyla arama, Potansiyel Müşteriler'den "Dışa aktar", CSV ve XLSX indirme ve geçmiş, firma sayfasından silme talebi (onaysız uyarı, sonra silme), KVKK sayfasında elle engelleme (hatalı e-posta uyarısı), saklama sürelerini kaydetme, `/gizlilik` sayfasının girişsiz açılması ve `/kvkk`'nın girişe yönlendirmesi. 390 piksel genişlikte yeni sayfalarda yatay taşma yok.
 
 Bu tarayıcı senaryolarının depoya Playwright testi olarak eklenmesi Faz 7'ye (CI kurulumu) bırakıldı.

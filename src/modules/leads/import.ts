@@ -2,6 +2,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/db";
 import { companies, companySources, scoringSettings, searchRuns, sourceRecords } from "@/db/schema";
+import { isSuppressed, loadSuppressionSet } from "@/modules/compliance/suppression";
 import { normalizeCompanyName, trSearchKey } from "@/lib/tr/normalize";
 import type { FieldProvenance } from "@/modules/providers/types";
 import { parseCriteria } from "@/modules/search/criteria";
@@ -110,7 +111,7 @@ function toCandidate(row: Canonical): CandidateCompany {
   };
 }
 
-export type ImportResult = { created: number; updated: number; excluded: number };
+export type ImportResult = { created: number; updated: number; excluded: number; suppressed: number };
 
 /**
  * Links each accepted, not yet linked source record of a run to a company:
@@ -120,12 +121,13 @@ export type ImportResult = { created: number; updated: number; excluded: number 
  */
 export async function importRunToCompanies(runId: string, db: Db = defaultDb): Promise<ImportResult> {
   const [run] = await db.select().from(searchRuns).where(eq(searchRuns.id, runId)).limit(1);
-  if (!run) return { created: 0, updated: 0, excluded: 0 };
+  if (!run) return { created: 0, updated: 0, excluded: 0, suppressed: 0 };
   const parsed = parseCriteria(run.criteria);
-  if (!parsed.ok) return { created: 0, updated: 0, excluded: 0 };
+  if (!parsed.ok) return { created: 0, updated: 0, excluded: 0, suppressed: 0 };
   const criteria = parsed.criteria;
   const rules = await getScoringRules(run.workspaceId, db);
-  const result: ImportResult = { created: 0, updated: 0, excluded: 0 };
+  const result: ImportResult = { created: 0, updated: 0, excluded: 0, suppressed: 0 };
+  const blocked = await loadSuppressionSet(run.workspaceId, db);
   // Each company counts once per import, under the first thing that happened to it.
   const seen = new Set<string>();
 
@@ -142,6 +144,15 @@ export async function importRunToCompanies(runId: string, db: Db = defaultDb): P
     for (const { rec } of records) {
       const data = rec.data as { company: CandidateCompany; fields: Fields };
       const incoming = canonicalFrom(data.company);
+      // KVKK suppression list: the record is emptied and never becomes a company.
+      if (isSuppressed(blocked, incoming)) {
+        await tx
+          .update(sourceRecords)
+          .set({ status: "rejected", rejectReason: "suppressed", data: { company: {}, fields: {} }, sourceUrl: null })
+          .where(eq(sourceRecords.id, rec.id));
+        result.suppressed++;
+        continue;
+      }
       const domain = websiteDomain(incoming.website);
       const nameNorm = normalizeCompanyName(incoming.name);
 

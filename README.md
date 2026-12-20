@@ -46,6 +46,14 @@ Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve an
 - **Google şartlarına uygun saklama** (varsayılan): Google yalnızca firmaları bulmak ve süzmek için kullanılır, yalnızca `place_id` saklanır; kaydedilen bilgiler firmanın kendi sitesinden gelir. Ayrıntı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - Anahtar yokken **örnek mod**: açıkça DEMO işaretli örnek Google yanıtları ve örnek siteler.
 
+## Faz 6'da neler var
+
+- **Dışa aktarma** (`/disa-aktarimlar`): Potansiyel Müşteriler tablosundaki filtreler veya bir liste CSV (UTF-8 BOM, `;`, Excel'de Türkçe karakterlerle açılır) ya da XLSX olarak indirilir. Hariç tutulan ve engellenen firmalar hiçbir zaman dosyaya girmez; örnek (DEMO) kayıtlar yalnızca istenirse ve işaretli olarak eklenir. Formül enjeksiyonuna karşı hücreler korunur. Her indirme kaydedilir (kim, ne zaman, kaç firma, hangi filtre). İndirmeden önce KVKK/İYS onay kutusu zorunludur.
+- **CSV listeleri** (`/csv-listeleri`): kendi firma listelerinizi yükleyin. Ayırıcı ve kodlama (UTF-8 veya Türkçe Windows) otomatik bulunur, sütunlar Türkçe başlıklardan otomatik eşlenir ve elle düzeltilebilir. Aramada "CSV içe aktarma" kaynağı listeyi kriterlere göre süzer; "Firma web siteleri" kaynağı listedeki sitelerden kurumsal iletişim bilgisini okur. Yalnızca kendi listelerinizde ararken sektör seçmek zorunlu değildir.
+- **KVKK araçları** (`/kvkk`): engelleme listesi (alan adı, e-posta, telefon, firma adı + il), firma sayfasında "Veri silme / itiraz talebi" (firmayı ve kaynak kayıtlarını siler, tüm anahtarlarını engeller), engellenen kayıtların aramalarda saklanmaması.
+- **Saklama süreleri**: elenen kayıtlar, arama günlükleri, CSV listeleri ve dışa aktarım kayıtları için gün sayısı; işçi her gece 03:30'da (İstanbul) süresi dolanları siler.
+- **Aydınlatma metni şablonu** (`/gizlilik`, girişsiz açılır): `.env` içindeki `PRIVACY_*` değişkenleriyle doldurulur; yayından önce hukuki kontrol gerekir.
+
 ### Google Places anahtarını bağlama
 
 1. [Google Cloud Console](https://console.cloud.google.com/)'da bir proje açın, faturalandırmayı etkinleştirin.

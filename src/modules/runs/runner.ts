@@ -112,7 +112,7 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
       let page: SourcePage | null = null;
       for (let attempt = 1; attempt <= deps.maxAttempts; attempt++) {
         try {
-          page = await adapter.fetchPage(criteria, cursor, { maxResults: criteria.maxResults, attempt });
+          page = await adapter.fetchPage(criteria, cursor, { maxResults: criteria.maxResults, attempt, workspaceId: run.workspaceId });
           break;
         } catch (err) {
           const transient = err instanceof ProviderError ? err.transient : true;
@@ -243,6 +243,13 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
         const parts = [`${formatNumber(r.created)} yeni firma eklendi`, `${formatNumber(r.updated)} firma güncellendi`];
         if (r.excluded) parts.push(`${formatNumber(r.excluded)} firma hariç tutulduğu için değiştirilmedi`);
         await addEvent(runId, "info", `Potansiyel müşteriler: ${parts.join(", ")}.`, null, db);
+      }
+      if (r.suppressed) {
+        await db
+          .update(searchRuns)
+          .set({ accepted: sql`greatest(${searchRuns.accepted} - ${r.suppressed}, 0)`, rejected: sql`${searchRuns.rejected} + ${r.suppressed}` })
+          .where(eq(searchRuns.id, runId));
+        await addEvent(runId, "info", `${formatNumber(r.suppressed)} kayıt engelleme listesinde olduğu için saklanmadı (KVKK).`, null, db);
       }
     } catch (err) {
       console.error("[runner] firma aktarımı başarısız", err);

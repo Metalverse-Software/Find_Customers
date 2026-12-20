@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LeadsTable, type LeadRow } from "@/components/leads/leads-table";
-import { Card, Input, PageHeader, Select, buttonClass } from "@/components/ui";
+import { Alert, Card, Input, PageHeader, Select, buttonClass } from "@/components/ui";
 import { PROVINCES, provinceByCode } from "@/data/locations";
 import { SECTORS, sectorByKey } from "@/data/sectors";
 import { formatDateTime, formatNumber } from "@/lib/tr/format";
@@ -62,14 +62,22 @@ export default async function LeadsPage(props: PageProps<"/musteriler">) {
           "Aramalarınızın bulduğu firmalar. Her bilgi kaynağıyla saklanır; boş alanlar kaynakta bulunamamış demektir."
         }
         actions={
-          can(ctx.role, "search", "create") ? (
-            <Link href="/musteri-bul" className={buttonClass("primary")}>
-              Yeni arama
-            </Link>
-          ) : null
+          <>
+            {can(ctx.role, "lead", "export") && total > 0 ? (
+              <Link href={query ? `/disa-aktarimlar?${query}` : "/disa-aktarimlar"} className={buttonClass("secondary")}>
+                Dışa aktar
+              </Link>
+            ) : null}
+            {can(ctx.role, "search", "create") ? (
+              <Link href="/musteri-bul" className={buttonClass("primary")}>
+                Yeni arama
+              </Link>
+            ) : null}
+          </>
         }
       />
 
+      {sp.silindi ? <Alert tone="success">Firma silindi ve iletişim bilgileri engelleme listesine eklendi.</Alert> : null}
       <Card className="min-w-0">
         <form method="get" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8" role="search" aria-label="Firmaları filtrele">
           <label className="flex flex-col gap-1 text-xs font-semibold text-[#344054] sm:col-span-2">

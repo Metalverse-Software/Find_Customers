@@ -78,6 +78,8 @@ export type PageContext = {
   maxResults: number;
   /** 1 for the first try of this page, 2+ for retries. */
   attempt: number;
+  /** Workspace of the run (sources that read workspace data, such as CSV uploads, need it). */
+  workspaceId?: string;
 };
 
 /** Error a source raises; `transient` errors are retried with backoff, others are not. */

@@ -6,7 +6,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  experimental: { authInterrupts: true },
+  // CSV uploads go through a server action (5 MB file limit + form overhead).
+  experimental: { authInterrupts: true, serverActions: { bodySizeLimit: "6mb" } },
   turbopack: {
     rules: {
       "*.css": {

@@ -12,6 +12,9 @@ export function CenteredShell({ children }: { children: ReactNode }) {
         <span className="font-display text-xl font-bold">Müşteri Bulucu</span>
       </div>
       <div className="w-full max-w-md rounded-2xl border border-line bg-white p-8 shadow-sm">{children}</div>
+      <a href="/gizlilik" className="text-xs text-muted hover:underline">
+        KVKK aydınlatma metni
+      </a>
     </main>
   );
 }

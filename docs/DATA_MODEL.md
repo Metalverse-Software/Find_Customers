@@ -78,9 +78,13 @@ DEMO kayıtlar yalnızca DEMO firmalarla birleşir. Boş alanlar yeni kaynakla d
 
 Ölçütler ve varsayılan ağırlıklar: sektör 25, konum 20, büyüklük 10, anahtar kelime 15, web sitesi 10, iletişim kanalı 10, veri bütünlüğü 5, kaynak güvenilirliği 5. Aramada uygulanmayan ölçüt çıkarılır, kalan ağırlıklar 100'e ölçeklenir. Eksik bilgi 0 puan alır. Bantlar: Güçlü ≥ 80, İyi ≥ 60, Olası ≥ 40, altı Zayıf. Kurallar Ayarlar'dan değiştirildiğinde sürüm artar ve tüm puanlar yeniden hesaplanır (her firma, onu son güncelleyen aramanın kriterleriyle).
 
-## Sonraki fazlarda eklenecekler (plan)
+## Faz 6: uyum ve dışa aktarma (`src/db/schema/compliance.ts`, göç 0005)
 
-- `exports` (Faz 6)
-- Kişisel veri silme/anonimleştirme kayıtları (KVKK, Faz 6–7)
+- `exports`: her indirme (kullanıcı, biçim, filtre sorgusu, liste, satır sayısı, örnek veri içerip içermediği). Saklama süresi `workspace_settings.export_log_days`.
+- `suppressions`: engelleme listesi. Değerin kendisi değil normalleştirilmiş anahtarı saklanır (`domain`: alan adı, `email`: küçük harf adres, `phone`: son 10 hane, `name_city`: normalleştirilmiş ad + il kodu). Çalışma alanı + tür + anahtar tekildir. Aktarımda eşleşen kaynak kaydı `rejected / suppressed` yapılır ve verisi boşaltılır.
+- `csv_imports` / `csv_import_rows`: yüklenen liste ve her satırdan oluşturulan normalleştirilmiş firma (`company` jsonb). `status=archived` listeler aranmaz. Liste silinince satırları da silinir; oluşan firmalar kalır.
+- `workspace_settings`: saklama süreleri (gün): elenen kayıt 90, olay günlüğü 180, CSV listesi 365, dışa aktarım kaydı 730.
+
+Silme talebi (`eraseCompany`) firmayı (not, etiket, durum geçmişi ile birlikte, cascade) ve bağlı kaynak kayıtlarını tek işlemde siler; denetim kaydında firma adı değil yalnızca kimliği ve gerekçe tutulur.
 
 Her firma alanı için kaynak kaydı tutulur: hangi sağlayıcıdan, hangi adresten, ne zaman alındığı. Kaynağı olmayan değer gösterilmez.

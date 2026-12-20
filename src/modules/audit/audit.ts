@@ -29,7 +29,15 @@ export type AuditAction =
   | "list.created"
   | "list.deleted"
   | "tag.deleted"
-  | "scoring.updated";
+  | "scoring.updated"
+  | "export.created"
+  | "suppression.added"
+  | "suppression.removed"
+  | "lead.erased"
+  | "csv_import.created"
+  | "csv_import.archived"
+  | "csv_import.deleted"
+  | "retention.updated";
 
 export const AUDIT_LABELS: Record<AuditAction, string> = {
   "workspace.created": "Çalışma alanı oluşturuldu",
@@ -58,6 +66,14 @@ export const AUDIT_LABELS: Record<AuditAction, string> = {
   "list.deleted": "Liste silindi",
   "tag.deleted": "Etiket silindi",
   "scoring.updated": "Puanlama kuralları değiştirildi",
+  "export.created": "Veri dışa aktarıldı",
+  "suppression.added": "Engelleme listesine eklendi",
+  "suppression.removed": "Engelleme listesinden çıkarıldı",
+  "lead.erased": "Firma verisi silindi (KVKK talebi)",
+  "csv_import.created": "CSV listesi yüklendi",
+  "csv_import.archived": "CSV listesi arşivlendi",
+  "csv_import.deleted": "CSV listesi silindi",
+  "retention.updated": "Saklama süreleri değiştirildi",
 };
 
 export async function recordAudit(

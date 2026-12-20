@@ -12,6 +12,7 @@ import {
   StatusForm,
   TagForm,
 } from "@/components/leads/company-forms";
+import { EraseCompanyForm } from "@/components/compliance/forms";
 import { DemoBadge } from "@/components/runs/run-badges";
 import { Alert, Card, PageHeader, buttonClass } from "@/components/ui";
 import { provinceByCode } from "@/data/locations";
@@ -443,6 +444,14 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
                   </li>
                 ))}
               </ul>
+            </Card>
+          ) : null}
+
+          {canDeleteAny ? (
+            <Card className="flex flex-col gap-2">
+              <h2 className="font-display text-base font-bold">KVKK talebi</h2>
+              <p className="text-xs text-muted">Firma verilerinin silinmesini isterse veya iletişime itiraz ederse kullanın.</p>
+              <EraseCompanyForm companyId={company.id} />
             </Card>
           ) : null}
 

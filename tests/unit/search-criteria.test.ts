@@ -31,6 +31,11 @@ describe("kriter doğrulama", () => {
     expect(hasErrors(validateCriteria(base({ industries: [] })))).toBe(true);
     expect(errors(base({ industries: [], keywords: { any: ["frigorifik"], all: [], none: [] } }))).toEqual([]);
   });
+  it("yalnızca kendi listelerinizde (CSV / web siteleri) ararken sektör zorunlu değil", () => {
+    expect(errors(base({ industries: [], sources: ["csv"] }))).toEqual([]);
+    expect(errors(base({ industries: [], sources: ["csv", "websites"] }))).toEqual([]);
+    expect(hasErrors(validateCriteria(base({ industries: [], sources: ["csv", "demo"] })))).toBe(true);
+  });
   it("seçili bölge modunda konum zorunlu; Tüm Türkiye'de değil", () => {
     expect(errors(base({ locations: { scope: "selected", include: [], exclude: [] } }))).toHaveLength(1);
     expect(errors(base({ locations: { scope: "country", include: [], exclude: [] } }))).toEqual([]);

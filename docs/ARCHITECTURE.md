@@ -28,6 +28,11 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
 5. Kaynak `storable` uyguluyorsa her kayıt saklanmadan önce ondan geçer (Google Places: Google içeriği atılır, uygun kayıtların web sitesi okunur). Bu adım yavaş olabildiği için her 5 kayıtta bir iptal isteği ve kalp atışı kontrol edilir; kaynağın aylık istek sınırı her sayfadan önce denetlenir.
 6. İş başarısız olmadıysa (iptal edilen dahil) `importRunToCompanies` uygun kayıtları tekilleştirip `companies` tablosuna aktarır, puanlar ve "N yeni firma eklendi, M firma güncellendi" olayını yazar. Aktarım hata verirse arama sonuçları kaybolmaz; iş "uyarılarla tamamlandı" olur ve yeniden çalıştırılabilir.
 
+7. Aktarımdan önce çalışma alanının engelleme listesi yüklenir; eşleşen kayıt firmaya dönüşmez, kaynak kaydı `rejected / suppressed` yapılıp verisi boşaltılır.
+8. İşçi ayrıca `retention-cleanup` kuyruğunu her gece 03:30'da (Europe/Istanbul, pg-boss `schedule`) çalıştırır: `runCleanup` her çalışma alanının saklama sürelerini uygular.
+
+Dışa aktarma bir Route Handler'dır (`POST /api/disa-aktar`), sunucu eylemi değil: tarayıcı dosyayı doğrudan indirir. İstek aynı kaynaktan gelmeli (Origin kontrolü), oturum ve `lead:export` yetkisi sunucuda doğrulanır.
+
 İlerleme yüzdesi gösterilmez: kaynaklar toplam sonuç sayısını önceden bildirmez. Ekran 2 saniyede bir yenilenir ve "Kaynaklar taranıyor" gibi dürüst bir durum metni gösterir.
 
 ## Teknoloji seçimleri
@@ -75,11 +80,13 @@ Tarayıcı ──► Next.js (App Router, Server Components, Server Actions)
 src/app/(auth)          giriş, kayıt, şifre sayfaları
 src/app/(panel)         oturum gerektiren sayfalar ve kenar menü
 src/app/davet/[id]      davet kabul sayfası
+src/app/gizlilik        herkese açık aydınlatma metni şablonu
+src/app/api/disa-aktar  CSV/XLSX indirme
 src/components          arayüz bileşenleri ve formlar
 src/db/schema           Drizzle şemaları (auth.ts Better Auth CLI ile üretilir)
 src/data                il/ilçe listesi (81/973) ve sektör listesi
 src/lib                 ortam değişkenleri, auth, e-posta, Türkçe yardımcılar
-src/modules             iş mantığı: auth, workspace, audit, search, runs, providers, leads
+src/modules             iş mantığı: auth, workspace, audit, search, runs, providers, leads, exports, csv, compliance
 src/worker              arka plan işçisi (pnpm worker)
 drizzle/                SQL migration'lar
 tests/unit, tests/integration

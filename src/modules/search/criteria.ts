@@ -157,7 +157,9 @@ export function validateCriteria(c: SearchCriteria): CriteriaIssue[] {
   const warn = (step: StepId, message: string) => issues.push({ step, severity: "warning", message });
 
   // Target
-  if (!c.industries.length && !c.customIndustries.length && !c.keywords.any.length && !c.keywords.all.length) {
+  // Searching only your own uploaded lists can filter by location alone; open sources need a target.
+  const ownListsOnly = c.sources.length > 0 && c.sources.every((s) => s === "csv" || s === "websites");
+  if (!ownListsOnly && !c.industries.length && !c.customIndustries.length && !c.keywords.any.length && !c.keywords.all.length) {
     err("sektor", "En az bir sektör ya da iş anahtar kelimesi seçin. Aksi hâlde arama neyi bulacağını bilemez.");
   }
   for (const key of c.industries) if (!sectorByKey(key)) err("sektor", `Bilinmeyen sektör: ${key}`);

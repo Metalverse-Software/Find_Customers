@@ -2,6 +2,7 @@
 import { PgBoss } from "pg-boss";
 
 export const SEARCH_QUEUE = "search-run";
+export const CLEANUP_QUEUE = "retention-cleanup";
 
 const globalForBoss = globalThis as unknown as { boss?: Promise<PgBoss> };
 

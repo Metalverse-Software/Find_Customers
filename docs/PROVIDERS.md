@@ -33,8 +33,8 @@ Her alanın `confidence` değeri şu kuralla verilir:
 | --- | --- | --- |
 | DEMO kaynak | Hazır | Örnek veri. Adlar "Örnek …", web/e-posta `.example` (IANA'nın ayırdığı, gerçek olamayan alan adı), telefonlar `+90 000`. Kriterlere göre il/ilçe ve sektör üretir; süzmeyi göstermek için bazı kayıtlar bölge dışı ya da ilgisiz sektördendir. İkinci sayfanın ilk denemesinde geçici hata benzetir. `ENABLE_DEMO_PROVIDER=false` ile kapatılır. |
 | Google Places API (New) | Hazır (anahtar bekleniyor; şimdilik örnek modda) | Aşağıya bakın. |
-| Firma web siteleri | Google sonuçları için otomatik | Aşağıya bakın. Kendi site listenizi taratma CSV ile Faz 6'da gelecek. |
-| CSV içe aktarma | Faz 6 | Kullanıcının kendi listeleri; UTF-8 (BOM) ve `;` ayırıcı desteklenir. |
+| Firma web siteleri | Hazır | Google sonuçlarının siteleri otomatik okunur. Ayrı kaynak olarak seçildiğinde yüklediğiniz CSV listelerindeki siteleri okur (`src/modules/providers/website/adapter.ts`); eşleştirme listedeki bilgilerle, saklama yalnızca sitede bulunanla yapılır. |
+| CSV içe aktarma | Hazır | Kullanıcının kendi listeleri (`/csv-listeleri`). UTF-8 (BOM'lu/BOM'suz) veya Windows-1254; `;`, `,` ya da sekme ayırıcı otomatik bulunur. En fazla 5 MB ve 20.000 satır. Alan kaynağı: güven `medium`, kaynak adresi yok. İstek ve maliyet yok. |
 
 Kaynağı olmayan veya tahmin edilmiş hiçbir değer kaydedilmez ve gösterilmez. DEMO kayıtları hiçbir zaman gerçek veri gibi gösterilmez.
 

@@ -32,7 +32,7 @@ Satış ekiplerinin, belirledikleri kriterlere (sektör, il, ilçe, anahtar keli
 | 3 | Arka plan işleri, sağlayıcı altyapısı, DEMO kaynak, kaynak izi | Tamamlandı |
 | 4 | Firma tablosu, tekilleştirme, puanlama, listeler | Tamamlandı |
 | 5 | Google Places entegrasyonu, firma web sitelerini okuma | Tamamlandı (anahtar bekleniyor; örnek modda çalışıyor) |
-| 6 | Dışa aktarma, KVKK araçları, saklama süreleri | |
+| 6 | Dışa aktarma, CSV içe aktarma, KVKK araçları, saklama süreleri | Tamamlandı |
 | 7 | Yayına alma (Hostinger VPS, HTTPS, yedekleme, izleme) | |
 
 ## Kısıtlar
