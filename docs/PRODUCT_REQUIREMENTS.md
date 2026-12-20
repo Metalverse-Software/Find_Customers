@@ -33,7 +33,7 @@ Satış ekiplerinin, belirledikleri kriterlere (sektör, il, ilçe, anahtar keli
 | 4 | Firma tablosu, tekilleştirme, puanlama, listeler | Tamamlandı |
 | 5 | Google Places entegrasyonu, firma web sitelerini okuma | Tamamlandı (anahtar bekleniyor; örnek modda çalışıyor) |
 | 6 | Dışa aktarma, CSV içe aktarma, KVKK araçları, saklama süreleri | Tamamlandı |
-| 7 | Yayına alma (Hostinger VPS, HTTPS, yedekleme, izleme) | |
+| 7 | Yayına alma (Hostinger VPS, HTTPS, yedekleme, izleme, CI) | Hazırlandı; sunucuya kurulum VPS erişimi bekliyor |
 
 ## Kısıtlar
 

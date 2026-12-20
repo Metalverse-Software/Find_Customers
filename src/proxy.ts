@@ -13,6 +13,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api/auth|gizlilik|giris|kayit|sifremi-unuttum|sifre-sifirla|davet|_next|favicon.ico|.*\\.(?:png|jpg|svg|ico|woff2?)$).*)",
+    "/((?!api/auth|api/saglik|gizlilik|giris|kayit|sifremi-unuttum|sifre-sifirla|davet|_next|favicon.ico|.*\\.(?:png|jpg|svg|ico|woff2?)$).*)",
   ],
 };

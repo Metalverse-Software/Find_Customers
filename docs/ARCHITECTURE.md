@@ -89,5 +89,8 @@ src/lib                 ortam değişkenleri, auth, e-posta, Türkçe yardımcı
 src/modules             iş mantığı: auth, workspace, audit, search, runs, providers, leads, exports, csv, compliance
 src/worker              arka plan işçisi (pnpm worker)
 drizzle/                SQL migration'lar
+deploy/                 Caddyfile, yedek ve geri yükleme betikleri (docker-compose.prod.yml)
+e2e/                    Playwright uçtan uca testleri
+.github/workflows       CI ve isteğe bağlı otomatik yayın
 tests/unit, tests/integration
 ```

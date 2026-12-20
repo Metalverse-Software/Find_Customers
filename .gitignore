@@ -41,3 +41,10 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# Server backups (docker-compose.prod.yml)
+backups/
+
+# Playwright
+test-results/
+playwright-report/

@@ -47,4 +47,14 @@ Faz 2–4'te her fazın sonunda aynı yöntemle (üretim derlemesi + gerçek iş
 
 Faz 6'da: CSV yükleme (sütun eşleme önizlemesi), yalnızca CSV kaynağıyla arama, Potansiyel Müşteriler'den "Dışa aktar", CSV ve XLSX indirme ve geçmiş, firma sayfasından silme talebi (onaysız uyarı, sonra silme), KVKK sayfasında elle engelleme (hatalı e-posta uyarısı), saklama sürelerini kaydetme, `/gizlilik` sayfasının girişsiz açılması ve `/kvkk`'nın girişe yönlendirmesi. 390 piksel genişlikte yeni sayfalarda yatay taşma yok.
 
-Bu tarayıcı senaryolarının depoya Playwright testi olarak eklenmesi Faz 7'ye (CI kurulumu) bırakıldı.
+## Uçtan uca testler (Playwright)
+
+`e2e/app.spec.ts`, üretim derlemesi, gerçek işçi ve ayrı bir veritabanıyla (`lead_e2e`) tek bir kullanıcı yolculuğunu sırayla dener: kayıt ve Türkçe menü → CSV listesi yükleme ve sütun eşleme → yalnızca CSV kaynağıyla İstanbul araması → aksansız arama ("dogu" → "Doğu Depoculuk") → KVKK onaylı CSV indirme (BOM ve Türkçe karakterler) → silme talebi ve engelleme listesi → `/gizlilik` girişsiz, `/kvkk` girişe yönlendirir.
+
+```bash
+createdb lead_e2e   # bir kez
+pnpm build
+pnpm e2e
+```
+
+CI (`.github/workflows/ci.yml`) her `main` değişikliğinde ve her PR'da lint, tür denetimi, birim/entegrasyon testleri, derleme ve bu testleri çalıştırır; hata olursa ekran görüntüleri iş akışına eklenir.

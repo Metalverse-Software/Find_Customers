@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, tür denetimi, testler, derleme, uçtan uca
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: lead
+          POSTGRES_PASSWORD: lead
+          POSTGRES_DB: lead_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lead"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://lead:lead@localhost:5432/lead_test
+      E2E_DATABASE_URL: postgres://lead:lead@localhost:5432/lead_e2e
+      BETTER_AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      APP_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test ortam dosyası ve uçtan uca veritabanı
+        run: |
+          printf 'NODE_ENV=test\nAPP_URL=http://localhost:3000\nDATABASE_URL=%s\nBETTER_AUTH_SECRET=%s\n' "$DATABASE_URL" "$BETTER_AUTH_SECRET" > .env.test
+          PGPASSWORD=lead psql -h localhost -U lead -d lead_test -c "CREATE DATABASE lead_e2e"
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Playwright tarayıcısı
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Uçtan uca testler
+        run: pnpm e2e
+      - name: Hata ekran görüntüleri
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-sonuclari
+          path: test-results/
+          retention-days: 7

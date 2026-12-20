@@ -116,13 +116,22 @@ Tüm değişkenler `.env.example` içinde açıklamalarıyla listelidir. Gizli d
 
 ## Yayına alma
 
-Hedef: Hostinger VPS üzerinde Docker Compose ve otomatik HTTPS (Caddy). Adım adım yayın rehberi ve GitHub Actions ile otomatik dağıtım Faz 7'de eklenecek. Şimdilik VPS'te yukarıdaki Docker komutları çalışır.
+Hostinger VPS üzerinde Docker Compose, otomatik HTTPS (Caddy), gece yedeği ve sağlık kontrolüyle: adım adım rehber [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+Her `main` değişikliği GitHub Actions'ta lint, tür denetimi, birim/entegrasyon testleri, derleme ve Playwright uçtan uca testlerinden geçer (`.github/workflows/ci.yml`). İsteğe bağlı otomatik yayın: `.github/workflows/deploy.yml`.
+
+Uçtan uca testleri yerelde çalıştırmak için: `createdb lead_e2e`, `pnpm build`, `pnpm e2e`.
 
 ## Belgeler
 
 - [Ürün gereksinimleri](docs/PRODUCT_REQUIREMENTS.md)
 - [Mimari](docs/ARCHITECTURE.md)
 - [Veri modeli](docs/DATA_MODEL.md)
+- [Yayına alma (Hostinger VPS)](docs/DEPLOYMENT.md)
 - [Veri kaynakları](docs/PROVIDERS.md)
 - [Gizlilik ve KVKK](docs/PRIVACY_AND_COMPLIANCE.md)
 - [Testler](docs/TESTING.md)
