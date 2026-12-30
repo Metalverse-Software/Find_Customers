@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { SignalResult } from "@/modules/search/signals";
 import { organization, user } from "./auth";
 import { searchRuns, sourceRecords } from "./runs";
 
@@ -38,6 +39,9 @@ export const companies = pgTable(
     score: integer("score"),
     scoreVersion: integer("score_version"),
     scoreDetails: jsonb("score_details").$type<ScoreDetail[]>(),
+    /** Result of each opportunity criterion of the last search that used them, and the 0–100 score. */
+    opportunity: jsonb("opportunity").$type<SignalResult[]>(),
+    opportunityScore: integer("opportunity_score"),
     /** Fields where sources disagree; the first value is kept until a person reviews it. */
     conflicts: jsonb("conflicts").$type<string[]>().notNull().default([]),
     lastRunId: uuid("last_run_id").references(() => searchRuns.id, { onDelete: "set null" }),
@@ -56,6 +60,7 @@ export const companies = pgTable(
     uniqueIndex("companies_workspace_domain_uidx").on(t.workspaceId, t.isDemo, t.domain).where(sql`${t.domain} IS NOT NULL`),
     index("companies_workspace_name_city_idx").on(t.workspaceId, t.nameNorm, t.cityCode),
     index("companies_workspace_score_idx").on(t.workspaceId, t.score),
+    index("companies_workspace_opportunity_idx").on(t.workspaceId, t.opportunityScore),
     index("companies_search_trgm_idx").using("gin", sql`${t.searchKey} gin_trgm_ops`),
   ],
 );
@@ -73,7 +78,7 @@ export const companySources = pgTable(
     runId: uuid("run_id")
       .notNull()
       .references(() => searchRuns.id, { onDelete: "cascade" }),
-    /** new | domain | name_city */
+    /** new | domain | name_city | source_record */
     matchRule: text("match_rule").notNull(),
     linkedAt: timestamp("linked_at", { withTimezone: true }).defaultNow().notNull(),
   },

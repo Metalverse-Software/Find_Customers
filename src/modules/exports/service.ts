@@ -10,6 +10,7 @@ import { leadsHref, type LeadFilters } from "@/modules/leads/filters";
 import { getScoringRules } from "@/modules/leads/import";
 import { leadConditions, tagsForCompanies } from "@/modules/leads/queries";
 import { BAND_LABELS, bandFor } from "@/modules/leads/scoring";
+import { opportunityReasons, unverifiedSignals } from "@/modules/search/signals";
 import { STATUS_LABELS, type CompanyStatus } from "@/modules/leads/status";
 import { toCsv, toXlsx, type Table } from "./format";
 
@@ -29,7 +30,10 @@ export const EXPORT_HEADERS = [
   "E-posta 1",
   "E-posta 2",
   "E-posta 3",
-  "Puan",
+  "Fırsat puanı",
+  "Fırsat nedenleri",
+  "Doğrulanamayan kriterler",
+  "Uyum puanı",
   "Bant",
   "Durum",
   "Etiketler",
@@ -69,7 +73,7 @@ export async function createExport(req: ExportRequest, db: Db = defaultDb): Prom
     .select()
     .from(companies)
     .where(and(...where))
-    .orderBy(sql`${companies.score} DESC NULLS LAST`, asc(sql`${companies.name} COLLATE "tr-TR-x-icu"`))
+    .orderBy(sql`${companies.opportunityScore} DESC NULLS LAST`, sql`${companies.score} DESC NULLS LAST`, asc(sql`${companies.name} COLLATE "tr-TR-x-icu"`))
     .limit(MAX_EXPORT_ROWS + 1);
   const set = await loadSuppressionSet(req.workspaceId, db);
   const kept = rows.slice(0, MAX_EXPORT_ROWS).filter((c) => !isSuppressed(set, c));
@@ -93,6 +97,9 @@ export async function createExport(req: ExportRequest, db: Db = defaultDb): Prom
         c.emails[0] ?? null,
         c.emails[1] ?? null,
         c.emails[2] ?? null,
+        c.opportunityScore,
+        opportunityReasons(c.opportunity).join(", ") || null,
+        unverifiedSignals(c.opportunity).join(", ") || null,
         c.score,
         band ? BAND_LABELS[band] : null,
         STATUS_LABELS[c.status as CompanyStatus] ?? c.status,

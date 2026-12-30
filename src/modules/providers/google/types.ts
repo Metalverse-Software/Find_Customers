@@ -17,6 +17,10 @@ export type PlaceResult = {
   websiteUri?: string;
   nationalPhoneNumber?: string;
   internationalPhoneNumber?: string;
+  rating?: number;
+  userRatingCount?: number;
+  /** At most 5, sorted by relevance (not by date). */
+  reviews?: { publishTime?: string }[];
 };
 
 export type PlacesResponse = { places?: PlaceResult[]; nextPageToken?: string };

@@ -7,10 +7,14 @@ import { PROVINCES, provinceByCode, type LocationRef } from "@/data/locations";
 import { sectorByKey } from "@/data/sectors";
 import { trSearchKey } from "@/lib/tr/normalize";
 import type { SearchCriteria } from "@/modules/search/criteria";
+import type { SignalKey } from "@/modules/search/signals";
+import { isOwnWebsite } from "@/lib/own-website";
+import { SITELESS_NAME } from "@/modules/leads/status";
 import type { CandidateCompany } from "@/modules/search/match";
-import { ProviderError, type FieldProvenance, type LeadSourceAdapter, type SourceItem, type StoredItem } from "../types";
+import { hostOf } from "../website/extract";
+import { ProviderError, type FieldProvenance, type LeadSourceAdapter, type SiteCheck, type SourceItem, type StoredItem } from "../types";
 import { normalizeTrPhone } from "../website/extract";
-import { crawlSite, type CrawlOptions, type SiteFacts } from "../website/crawler";
+import { crawlSite, type CrawlOptions, type CrawlResult, type SiteFacts } from "../website/crawler";
 import { samplePlacesResponse } from "./sample";
 import type { PlaceResult, PlacesResponse } from "./types";
 
@@ -29,7 +33,23 @@ const BASIC_MASK = [
 const CONTACT_MASK = [...BASIC_MASK, "places.websiteUri", "places.nationalPhoneNumber"];
 
 /** USD per request, first price tier (Google price list, October 2026). Shown as an estimate only. */
-export const PRICE_PER_REQUEST = { basic: 0.032, contact: 0.035 } as const;
+export const PRICE_PER_REQUEST = { basic: 0.032, contact: 0.035, reviews: 0.04 } as const;
+
+/**
+ * Review fields are requested only when a chosen criterion needs them. Rating and count cost
+ * the same as website/phone (Enterprise); review dates move the request to Enterprise + Atmosphere.
+ * With GOOGLE_PLACES_FIELDS=basic nothing is added, so the price the owner chose is kept.
+ */
+export function maskFor(c: Pick<PlacesConfig, "fields">, signals: Partial<Record<SignalKey, unknown>>): { mask: string[]; price: number; reviews: boolean } {
+  if (c.fields !== "contact") return { mask: BASIC_MASK, price: PRICE_PER_REQUEST.basic, reviews: false };
+  const dates = Boolean(signals.activeBusiness);
+  const reviews = dates || Boolean(signals.reviewRange);
+  return {
+    mask: [...CONTACT_MASK, ...(reviews ? ["places.rating", "places.userRatingCount"] : []), ...(dates ? ["places.reviews"] : [])],
+    price: dates ? PRICE_PER_REQUEST.reviews : PRICE_PER_REQUEST.contact,
+    reviews,
+  };
+}
 
 export type PlacesConfig = {
   apiKey: string | null;
@@ -99,7 +119,7 @@ export function locationFromComponents(place: PlaceResult): LocationRef | null {
 
 export const mapsUrl = (placeId: string) => `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;
 
-export function placeToItem(place: PlaceResult, sample: boolean): SourceItem | null {
+export function placeToItem(place: PlaceResult, sample: boolean, asked: { contact: boolean; reviews: boolean } = { contact: true, reviews: false }): SourceItem | null {
   if (!place.id || !place.displayName?.text) return null;
   const url = mapsUrl(place.id);
   const prov = (confidence: FieldProvenance["confidence"]): FieldProvenance => ({ sourceUrl: url, confidence, verified: false });
@@ -110,7 +130,8 @@ export function placeToItem(place: PlaceResult, sample: boolean): SourceItem | n
     categories: place.primaryTypeDisplayName?.text ? [place.primaryTypeDisplayName.text] : [],
     location,
     address: place.formattedAddress ?? null,
-    website: place.websiteUri ?? null,
+    // Not requested = unknown; a social media page is not a website of its own.
+    website: !asked.contact ? undefined : isOwnWebsite(place.websiteUri) ? place.websiteUri : null,
     phones: phone ? [phone] : [],
     emails: null, // Places has no e-mail; unknown, not "none"
   };
@@ -120,7 +141,10 @@ export function placeToItem(place: PlaceResult, sample: boolean): SourceItem | n
   if (company.address) fields.address = prov("high");
   if (company.website) fields.website = prov("medium");
   if (phone) fields.phones = prov("medium");
-  return { providerRecordId: place.id, sourceUrl: url, company, fields };
+  const reviews = asked.reviews
+    ? { count: place.userRatingCount ?? 0, rating: place.rating ?? null, dates: (place.reviews ?? []).flatMap((r) => (r.publishTime ? [r.publishTime] : [])) }
+    : null;
+  return { providerRecordId: place.id, sourceUrl: url, company, fields, reviews };
 }
 
 /** Builds what may be stored from the company's own website (first-party, public data). */
@@ -153,6 +177,11 @@ export function siteToStored(website: string, f: SiteFacts): StoredItem {
     fields.phones = at(f.phones[0].url, "medium");
   }
   return { company, fields };
+}
+
+export function siteCheckOf(r: CrawlResult): SiteCheck | null {
+  if (!r.ok) return { status: "unread", reason: r.reason.charAt(0).toLocaleLowerCase("tr-TR") + r.reason.slice(1).replace(/\.$/, "") };
+  return r.audit ? { status: "ok", audit: r.audit } : null;
 }
 
 export type PlacesDeps = {
@@ -230,26 +259,30 @@ export function createPlacesAdapter(deps: PlacesDeps = {}): LeadSourceAdapter {
       const queries = buildQueries(criteria, c.maxQueries);
       const cur = readCursor(cursor);
       if (cur.q >= queries.length) return { items: [], nextCursor: null, requests: 0 };
-      const res = await search(queries[cur.q], cur.t, c);
+      const plan = maskFor(c, criteria.opportunity.signals);
+      const res = await search(queries[cur.q], cur.t, c, 20, plan.mask);
       const items = (res.places ?? [])
         .filter((p) => p.businessStatus !== "CLOSED_PERMANENTLY")
-        .map((p) => placeToItem(p, !c.apiKey))
+        .map((p) => placeToItem(p, !c.apiKey, { contact: c.fields === "contact", reviews: plan.reviews }))
         .filter((x): x is SourceItem => x !== null);
       const next: Cursor | null = res.nextPageToken ? { q: cur.q, t: res.nextPageToken } : cur.q + 1 < queries.length ? { q: cur.q + 1, t: null } : null;
       const real = Boolean(c.apiKey);
-      return { items, nextCursor: next ? JSON.stringify(next) : null, requests: real ? 1 : 0, estimatedCostUsd: real ? PRICE_PER_REQUEST[c.fields] : 0 };
+      return { items, nextCursor: next ? JSON.stringify(next) : null, requests: real ? 1 : 0, estimatedCostUsd: real ? plan.price : 0 };
     },
-    async storable(item, { accepted }) {
+    async storable(item, { accepted, criteria }) {
       const c = cfg();
       if (c.store === "full" && !accepted) return { company: item.company, fields: item.fields };
       if (!accepted) return { company: {}, fields: {} }; // only the place_id (record id) is kept
       const website = item.company.website;
       let site: StoredItem | null = null;
       let note: string | null = null;
+      let check: SiteCheck | null = null;
+      const signals = criteria?.opportunity.signals ?? {};
       if (website && c.crawl) {
         const r = await crawl(website);
         if (r.ok) site = siteToStored(website, r.facts);
         else note = r.reason;
+        check = siteCheckOf(r);
       } else if (!website) note = "Google kaydında web sitesi yok.";
       else note = "Web sitesi okuma kapalı (WEBSITE_CRAWL_ENABLED=false).";
 
@@ -266,10 +299,18 @@ export function createPlacesAdapter(deps: PlacesDeps = {}): LeadSourceAdapter {
           company.description = site.company.description;
           fields.description = site.fields.description;
         }
-        return { company, fields, note };
+        return { company, fields, note, site: check };
+      }
+      if (!site?.company.name && website && Object.keys(signals).length) {
+        // Keep it, with its address as the name, so it shows as "doğrulanamadı" instead of vanishing.
+        return { company: { ...(site?.company ?? { website }), name: hostOf(website) ?? website }, fields: site?.fields ?? {}, note, site: check };
+      }
+      if (!website && c.fields === "contact" && (signals.noWebsite || criteria?.website === "none")) {
+        // Google's name may not be stored; the company page links to its Google Maps entry.
+        return { company: { name: `${SITELESS_NAME} (${item.providerRecordId.slice(-6)})`, website: null }, fields: {}, note };
       }
       if (!site?.company.name) return { company: website ? { website } : {}, fields: {}, note: note ?? "Firmanın sitesinde firma adı bulunamadı." };
-      return { ...site, note };
+      return { ...site, note, site: check };
     },
     async healthCheck() {
       const c = cfg();

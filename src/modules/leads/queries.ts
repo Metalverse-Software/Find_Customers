@@ -40,6 +40,7 @@ export function leadConditions(workspaceId: string, f: LeadFilters, rules: Scori
     if (f.bant === "weak") where.push(lt(companies.score, b.possible));
   }
   if (f.sektor) where.push(sql`${companies.sectors} @> ${JSON.stringify([f.sektor])}::jsonb`);
+  if (f.sinyal) where.push(sql`${companies.opportunity} @> ${JSON.stringify([{ key: f.sinyal, result: "match" }])}::jsonb`);
   if (f.veri === "demo") where.push(eq(companies.isDemo, true));
   if (f.veri === "gercek") where.push(eq(companies.isDemo, false));
   if (f.etiket) {
@@ -60,7 +61,7 @@ export async function listCompanies(workspaceId: string, f: LeadFilters, rules: 
         ? [desc(companies.firstSeenAt), asc(companies.id)]
         : f.sirala === "kontrol"
           ? [desc(companies.lastCheckedAt), asc(companies.id)]
-          : [sql`${companies.score} DESC NULLS LAST`, asc(sql`${companies.name} COLLATE "tr-TR-x-icu"`)];
+          : [...(f.sirala === "firsat" ? [sql`${companies.opportunityScore} DESC NULLS LAST`] : []), sql`${companies.score} DESC NULLS LAST`, asc(sql`${companies.name} COLLATE "tr-TR-x-icu"`)];
   const [rows, [{ total }]] = await Promise.all([
     db
       .select()

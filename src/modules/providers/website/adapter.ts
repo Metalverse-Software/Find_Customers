@@ -4,7 +4,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { csvImportRows, csvImports } from "@/db/schema";
-import { siteToStored } from "@/modules/providers/google/places";
+import { siteCheckOf, siteToStored } from "@/modules/providers/google/places";
 import type { CandidateCompany } from "@/modules/search/match";
 import { ProviderError, type LeadSourceAdapter, type SourceItem, type StoredItem } from "../types";
 import { crawlSite } from "./crawler";
@@ -50,9 +50,15 @@ export function createWebsitesAdapter(crawl: typeof crawlSite = crawlSite): Lead
       });
       return { items, nextCursor: rows.length === PAGE_SIZE ? String(offset + PAGE_SIZE) : null, requests: 0, estimatedCostUsd: 0 };
     },
-    async storable(item, { accepted }): Promise<StoredItem> {
+    async storable(item, { accepted, criteria }): Promise<StoredItem> {
       if (!accepted || !item.company.website) return { company: {}, fields: {} };
       const r = await crawl(item.company.website);
+      const site = siteCheckOf(r);
+      // With opportunity criteria an unreadable site is kept and shown as "doğrulanamadı".
+      if (!r.ok && Object.keys(criteria?.opportunity.signals ?? {}).length) {
+        const p = { sourceUrl: null, confidence: "medium", verified: false } as const;
+        return { company: { name: item.company.name, website: item.company.website, location: item.company.location }, fields: { name: p, website: p, ...(item.company.location ? { location: p } : {}) }, note: r.reason, site };
+      }
       if (!r.ok) return { company: {}, fields: {}, note: r.reason ?? "Web sitesine ulaşılamadı." };
       const stored = siteToStored(item.company.website, r.facts);
       // The site rarely states the legal name; keep the list's name (marked as from the list).
@@ -64,7 +70,7 @@ export function createWebsitesAdapter(crawl: typeof crawlSite = crawlSite): Lead
         stored.company.location = item.company.location;
         stored.fields.location = { sourceUrl: null, confidence: "low", verified: false };
       }
-      return stored;
+      return { ...stored, site };
     },
     async healthCheck() {
       return { ok: crawlEnabled(), message: crawlEnabled() ? "Web sitesi okuyucu açık." : "WEBSITE_CRAWL_ENABLED=false.", latencyMs: 0 };

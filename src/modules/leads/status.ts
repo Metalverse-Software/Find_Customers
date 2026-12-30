@@ -25,6 +25,9 @@ export function isCompanyStatus(v: unknown): v is CompanyStatus {
   return typeof v === "string" && (COMPANY_STATUSES as readonly string[]).includes(v);
 }
 
+/** Name of a company we may not store the real name of (Google's terms), identified by its place id. */
+export const SITELESS_NAME = "Web sitesi olmayan işletme";
+
 export const CONFLICT_LABELS: Record<string, string> = {
   name: "Firma adı",
   website: "Web sitesi",
@@ -40,6 +43,7 @@ export const MATCH_RULE_LABELS: Record<string, string> = {
   new: "Yeni firma olarak eklendi",
   domain: "Aynı web sitesi alan adı",
   name_city: "Aynı ad ve il",
+  source_record: "Aynı kaynak kaydı",
 };
 
 /** Share of the core fields that are filled, 0–100. Used for the "Veri durumu" column. */

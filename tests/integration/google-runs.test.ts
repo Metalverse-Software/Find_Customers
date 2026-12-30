@@ -7,7 +7,8 @@ import { createPlacesAdapter, type PlacesConfig } from "@/modules/providers/goog
 import { crawlSite } from "@/modules/providers/website/crawler";
 import { createRun, getRun, listRunEvents } from "@/modules/runs/repo";
 import { executeRun, type RunnerDeps } from "@/modules/runs/runner";
-import { emptyCriteria, normalizeCriteria } from "@/modules/search/criteria";
+import { SITELESS_NAME } from "@/modules/leads/status";
+import { emptyCriteria, normalizeCriteria, type SearchCriteria } from "@/modules/search/criteria";
 import { runMigrations } from "../../scripts/migrate";
 
 let ws: string;
@@ -20,15 +21,16 @@ function deps(cfg: PlacesConfig, fetchImpl?: typeof fetch): RunnerDeps {
   return { db, getAdapter: (k) => (k === "google_places" ? adapter : undefined), sleep: async () => {}, maxAttempts: 1, backoffMs: 1 };
 }
 
-async function newRun(maxResults = 100) {
+async function newRun(maxResults = 100, signals: SearchCriteria["opportunity"]["signals"] = {}, workspaceId = ws) {
   const criteria = normalizeCriteria({
     ...emptyCriteria(),
     industries: ["lojistik"],
     locations: { scope: "selected", include: [{ cityCode: "34" }], exclude: [] },
     sources: ["google_places"],
     maxResults,
+    opportunity: { ...emptyCriteria().opportunity, signals },
   });
-  return createRun({ workspaceId: ws, profileId: null, profileName: "Google deneme", criteria, userId, isDemo: true });
+  return createRun({ workspaceId, profileId: null, profileName: "Google deneme", criteria, userId, isDemo: true });
 }
 
 beforeAll(async () => {
@@ -85,5 +87,63 @@ describe("Google Places ile arama (örnek mod, ids_only)", () => {
     await executeRun(run2, deps({ ...base, apiKey: "k", monthlyRequestLimit: 5 }, fetchImpl));
     const events = await listRunEvents(run2);
     expect(events.some((e) => e.message.includes("istek sınırına ulaşıldı"))).toBe(true);
+  });
+
+  it("fırsat kriterleri: sitesiz ve okunamayan firmaları saklar, puanlar, tekrar aramada çoğaltmaz", async () => {
+    const ws2 = randomUUID();
+    await db.insert(organization).values({ id: ws2, name: "Fırsat", slug: `firsat-${ws2}`, createdAt: new Date() });
+    const signals = { activeBusiness: "score", noWebsite: "score", notMobile: "score", noForm: "score", independent: "score" } as const;
+    const id = await newRun(100, signals, ws2);
+    await executeRun(id, deps(base));
+    const rows = await db.select().from(companies).where(eq(companies.workspaceId, ws2));
+    const siteless = rows.filter((c) => c.name.startsWith(SITELESS_NAME));
+    expect(siteless.length).toBeGreaterThan(0);
+    // Nothing from Google is kept: no name, address, phone, place or review numbers
+    for (const c of siteless) expect(c).toMatchObject({ website: null, address: null, cityCode: null, phones: [], categories: [] });
+    expect(siteless.every((c) => c.opportunity!.find((s) => s.key === "noWebsite")!.result === "match")).toBe(true);
+    const unread = rows.filter((c) => c.name === c.domain);
+    expect(unread.length).toBeGreaterThan(0);
+    expect(unread[0].opportunity!.find((s) => s.key === "notMobile")).toMatchObject({ result: "unknown", note: "Doğrulanamadı: web sitesine ulaşılamadı" });
+    expect(new Set(rows.map((c) => c.opportunityScore)).size).toBeGreaterThan(2);
+    const raw = JSON.stringify(await db.select().from(sourceRecords).where(eq(sourceRecords.runId, id)));
+    expect(raw).not.toMatch(/userRatingCount|publishTime|"reviews"|Örnek Mah\. Deneme Sk\. No:\d+, [^"]*\/İstanbul/);
+
+    await executeRun(await newRun(100, signals, ws2), deps(base));
+    expect((await db.select().from(companies).where(eq(companies.workspaceId, ws2))).length).toBe(rows.length);
+  });
+
+  it("zorunlu kriter eler ve elenen kaydın bilgisini saklamaz", async () => {
+    const ws3 = randomUUID();
+    await db.insert(organization).values({ id: ws3, name: "Zorunlu", slug: `zorunlu-${ws3}`, createdAt: new Date() });
+    const id = await newRun(100, { notMobile: "required" }, ws3);
+    await executeRun(id, deps(base));
+    const records = await db.select().from(sourceRecords).where(eq(sourceRecords.runId, id));
+    const dropped = records.filter((r) => r.rejectReason === "opportunity");
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(dropped.every((r) => JSON.stringify((r.data as { company: object }).company) === "{}")).toBe(true);
+    const rows = await db.select().from(companies).where(eq(companies.workspaceId, ws3));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((c) => c.opportunity![0].result !== "fail")).toBe(true);
+    const run = await getRun(ws3, id);
+    expect(run!.accepted).toBe(records.filter((r) => r.status === "accepted").length);
+  });
+
+  it("aynı sitenin çok adresli kayıtlarını arama sonunda zincir olarak eler", async () => {
+    const ws4 = randomUUID();
+    await db.insert(organization).values({ id: ws4, name: "Zincir", slug: `zincir-${ws4}`, createdAt: new Date() });
+    const place = (i: number, host: string) => ({
+      id: `p${i}`,
+      displayName: { text: `Lojistik ${i}` },
+      formattedAddress: `Cadde ${i}, Şişli/İstanbul`,
+      addressComponents: [{ longText: "İstanbul", types: ["administrative_area_level_1"] }],
+      websiteUri: `https://${host}/`,
+    });
+    const places = [1, 2, 3].map((i) => place(i, "ornek-012-s0-il34-d3.example")).concat(place(4, "ornek-013-s0-il34-d3.example"));
+    const fetchImpl = (async () => new Response(JSON.stringify({ places }), { status: 200 })) as unknown as typeof fetch;
+    const id = await newRun(100, { independent: "required" }, ws4);
+    await executeRun(id, deps({ ...base, apiKey: "k", monthlyRequestLimit: 100_000 }, fetchImpl));
+    const run = await getRun(ws4, id);
+    expect(run).toMatchObject({ accepted: 1, rejected: 3 });
+    expect(await db.select().from(companies).where(eq(companies.workspaceId, ws4))).toHaveLength(1);
   });
 });

@@ -3,10 +3,12 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/db";
 import { searchRuns, sourceRecords } from "@/db/schema";
 import { getAdapter as defaultGetAdapter } from "@/modules/providers/registry";
-import { ProviderError, type LeadSourceAdapter, type SourcePage } from "@/modules/providers/types";
+import { ProviderError, type LeadSourceAdapter, type SiteCheck, type SourceItem, type SourcePage } from "@/modules/providers/types";
 import { parseCriteria } from "@/modules/search/criteria";
 import { matchCompany } from "@/modules/search/match";
 import { importRunToCompanies } from "@/modules/leads/import";
+import { BranchTracker, evaluateOpportunity, failsRequired } from "@/modules/leads/opportunity";
+import type { SignalResult } from "@/modules/search/signals";
 import { addEvent, disabledProviderKeys, getRunById, providerRequestsSince, startOfMonth, touchProfileLastRun } from "./repo";
 import type { RunStatus } from "./status";
 import { formatNumber } from "@/lib/tr/format";
@@ -73,6 +75,7 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
   let failedSources = 0;
   let cancelled = false;
   let discoveredTotal = 0;
+  const hasSignals = Object.keys(criteria.opportunity.signals).length > 0;
 
   for (const key of sources) {
     const adapter = deps.getAdapter(key);
@@ -95,6 +98,9 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
 
     let cursor: string | null = null;
     let providerCount = 0;
+    const branches = new BranchTracker();
+    const evaluate = (item: SourceItem, emails: string[] | null | undefined, site: SiteCheck | null) =>
+      evaluateOpportunity(criteria, { name: item.company.name, website: item.company.website, emails, site, reviews: item.reviews ?? null });
     let failed = false;
     do {
       if (await cancelRequested(db, runId)) {
@@ -138,10 +144,14 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
       let processed = 0;
       for (const item of page.items.slice(0, remaining)) {
         processed++;
+        if (hasSignals) branches.add(item.providerRecordId, item.company);
         const match = matchCompany(criteria, item.company);
+        let opportunity: SignalResult[] = match.matched && hasSignals ? evaluate(item, item.company.emails, item.site ?? null) : [];
+        // Known mismatches are dropped before the slow step of reading the website.
+        const early = failsRequired(opportunity);
         let stored: { company: unknown; fields: unknown } = { company: item.company, fields: item.fields };
-        let status: "accepted" | "rejected" = match.matched ? "accepted" : "rejected";
-        let rejectReason: string | null = match.matched ? null : (match.rejectedBy ?? "criteria");
+        let status: "accepted" | "rejected" = match.matched && !early ? "accepted" : "rejected";
+        let rejectReason: string | null = early ? "opportunity" : match.matched ? null : (match.rejectedBy ?? "criteria");
         if (adapter.storable) {
           // Skip the (possibly slow) storage step for records this run already has.
           const [exists] = await db
@@ -161,9 +171,18 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
               break;
             }
           }
-          const s = await adapter.storable(item, { accepted: match.matched });
+          const s = await adapter.storable(item, { accepted: status === "accepted", criteria });
           stored = { company: s.company, fields: s.fields };
-          if (match.matched && !s.company.name) {
+          if (status === "accepted" && hasSignals) {
+            opportunity = evaluate(item, s.company.emails ?? item.company.emails, s.site ?? null);
+            if (failsRequired(opportunity)) {
+              status = "rejected";
+              rejectReason = "opportunity";
+              const r = await adapter.storable(item, { accepted: false, criteria });
+              stored = { company: r.company, fields: r.fields };
+            }
+          }
+          if (status === "accepted" && !s.company.name) {
             status = "rejected";
             rejectReason = "not_storable";
             notStorable++;
@@ -181,7 +200,7 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
             data: stored,
             status,
             rejectReason,
-            match,
+            match: opportunity.length ? { ...match, opportunity } : match,
           })
           .onConflictDoNothing()
           .returning({ id: sourceRecords.id });
@@ -217,6 +236,11 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
         .where(eq(searchRuns.id, runId));
       cursor = page.nextCursor;
     } while (cursor);
+
+    if (criteria.opportunity.signals.independent) {
+      const dropped = await markBranches(db, runId, key, branches.repeatedRecords(), Boolean(adapter.storable));
+      if (dropped) await addEvent(runId, "info", `${formatNumber(dropped)} kayıt zincir şubesi gibi göründüğü için elendi.`, key, db);
+    }
 
     if (failed) failedSources++;
     else if (!cancelled) await addEvent(runId, "info", `${adapter.displayName} tamamlandı: ${providerCount} kayıt alındı.`, key, db);
@@ -259,6 +283,43 @@ export async function executeRun(runId: string, deps: RunnerDeps = defaultDeps):
   }
   await finish(db, runId, status, run.profileId);
   return status;
+}
+
+/**
+ * Chain branches only show once all pages are in: records of a business found at several
+ * addresses are corrected afterwards, and dropped when "Bağımsız işletme" is required.
+ */
+async function markBranches(db: Db, runId: string, providerKey: string, recordIds: Set<string>, eraseRejected: boolean): Promise<number> {
+  if (!recordIds.size) return 0;
+  const rows = await db
+    .select({ id: sourceRecords.id, match: sourceRecords.match })
+    .from(sourceRecords)
+    .where(
+      and(eq(sourceRecords.runId, runId), eq(sourceRecords.providerKey, providerKey), eq(sourceRecords.status, "accepted"), inArray(sourceRecords.providerRecordId, [...recordIds])),
+    );
+  let dropped = 0;
+  for (const r of rows) {
+    const before = (r.match as { opportunity?: SignalResult[] }).opportunity ?? [];
+    const opportunity = before.map((s): SignalResult =>
+      s.key === "independent" && s.result === "match" ? { ...s, result: "fail", note: "Aynı işletme bu aramada birden çok adreste bulundu" } : s,
+    );
+    const reject = failsRequired(opportunity);
+    if (reject) dropped++;
+    await db
+      .update(sourceRecords)
+      .set({
+        match: { ...r.match, opportunity },
+        ...(reject ? { status: "rejected", rejectReason: "opportunity", ...(eraseRejected ? { data: { company: {}, fields: {} } } : {}) } : {}),
+      })
+      .where(eq(sourceRecords.id, r.id));
+  }
+  if (dropped) {
+    await db
+      .update(searchRuns)
+      .set({ accepted: sql`greatest(${searchRuns.accepted} - ${dropped}, 0)`, rejected: sql`${searchRuns.rejected} + ${dropped}` })
+      .where(eq(searchRuns.id, runId));
+  }
+  return dropped;
 }
 
 async function finish(db: Db, runId: string, status: RunStatus, profileId: string | null) {

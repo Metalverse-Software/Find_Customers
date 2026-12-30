@@ -43,6 +43,13 @@
       "when": 1797729363367,
       "tag": "0005_compliance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798600622707,
+      "tag": "0006_opportunity",
+      "breakpoints": true
     }
   ]
 }

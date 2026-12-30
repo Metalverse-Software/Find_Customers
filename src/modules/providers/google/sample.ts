@@ -64,8 +64,22 @@ export function samplePlace(query: string, index: number): PlaceResult {
     primaryTypeDisplayName: { text: `${(SECTORS[spec.sector] ?? SECTORS[0]).label} (örnek)`, languageCode: "tr" },
     types: ["point_of_interest", "establishment"],
     businessStatus: index % 13 === 12 ? "CLOSED_PERMANENTLY" : "OPERATIONAL",
-    websiteUri: hasSite ? `https://${sampleHost(spec)}/` : undefined,
+    // Every 6th sample site has no secure connection.
+    websiteUri: hasSite ? `${spec.n % 6 === 0 ? "http" : "https"}://${sampleHost(spec)}/` : undefined,
+    ...sampleReviews(spec.n),
     nationalPhoneNumber: r() > 0.2 ? `0000 000 ${n.slice(0, 2)} ${n.slice(1)}` : undefined,
+  };
+}
+
+/** Mixed review profiles: recent, old and none, few and many. */
+function sampleReviews(n: number): Pick<PlaceResult, "rating" | "userRatingCount" | "reviews"> {
+  const count = [0, 3, 18, 64, 150, 900][n % 6];
+  if (!count) return {};
+  const newestDaysAgo = n % 5 === 0 ? 400 : 20 + (n % 90);
+  return {
+    rating: 3 + (n % 20) / 10,
+    userRatingCount: count,
+    reviews: Array.from({ length: Math.min(count, 5) }, (_, i) => ({ publishTime: new Date(Date.now() - (newestDaysAgo + i * 45) * 86_400_000).toISOString() })),
   };
 }
 

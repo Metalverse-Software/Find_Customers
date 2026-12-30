@@ -22,7 +22,7 @@ export function decodeEntities(s: string): string {
     .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n] ?? m);
 }
 
-function textOf(html: string): string {
+export function textOf(html: string): string {
   return decodeEntities(
     html
       .replace(/<script[\s\S]*?<\/script>/gi, " ")

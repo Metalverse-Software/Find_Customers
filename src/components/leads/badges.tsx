@@ -24,6 +24,25 @@ export function ScoreBadge({ score, band }: { score: number | null; band: Band |
   );
 }
 
+/** Opportunity score with its reasons, e.g. "72 · mobil uyumsuz, form yok". */
+export function OpportunityBadge({ score, reasons, unverified }: { score: number | null; reasons: string[]; unverified: string[] }) {
+  if (score === null) return <span className="text-subtle">—</span>;
+  const tone = score >= 70 ? BAND_TONES.strong : score >= 40 ? BAND_TONES.good : BAND_TONES.weak;
+  return (
+    <span className="flex items-start gap-2">
+      <span className={cx("inline-flex h-7 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 text-sm font-bold tabular-nums", tone)}>{score}</span>
+      <span className="flex flex-col gap-0.5 text-xs">
+        <span>{reasons.length ? reasons.join(", ") : "Eşleşen kriter yok"}</span>
+        {unverified.length ? (
+          <span className="text-muted" title={unverified.join(", ")}>
+            {unverified.length} kriter doğrulanamadı
+          </span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
 /** Small meter for the share of core fields that are filled. */
 export function CompletenessMeter({ value, conflicts }: { value: number; conflicts: number }) {
   return (

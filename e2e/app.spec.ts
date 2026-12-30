@@ -93,6 +93,34 @@ test("KVKK silme talebi firmayı siler ve engelleme listesine ekler", async () =
   await expect(page.getByRole("cell", { name: "kuzeylojistik.com.tr", exact: true })).toBeVisible();
 });
 
+test("fırsat kriterleri seçilir; sonuçlarda fırsat puanı ve nedeni görünür", async () => {
+  await page.goto("/musteri-bul");
+  await page.getByRole("checkbox", { name: /Lojistik/ }).first().check();
+  await page.getByRole("button", { name: /Konum/ }).first().click();
+  const location = page.getByPlaceholder(/İl veya ilçe/).first();
+  await location.fill("izmir");
+  await location.press("Enter");
+  await page.getByRole("button", { name: /Fırsat kriterleri/ }).first().click();
+  await page.getByRole("button", { name: "Önerilenleri seç" }).click();
+  await expect(page.getByText("6 kriter seçili")).toBeVisible();
+  await page.getByLabel("Mobil uyumsuz site: nasıl kullanılsın").selectOption("required");
+  await page.getByRole("button", { name: /Veri kaynakları/ }).first().click();
+  for (const box of await page.getByRole("checkbox").all()) if (await box.isChecked()) await box.uncheck();
+  await page.getByRole("checkbox", { name: /DEMO kaynak/ }).check();
+  await page.getByRole("button", { name: /İncele ve kaydet/ }).first().click();
+  await expect(page.getByText("Zorunlu fırsat kriterleri: mobil uyumsuz site.").first()).toBeVisible();
+  await page.getByLabel("Arama adı").fill("Fırsat denemesi");
+  await page.getByRole("button", { name: "Kaydet ve aramayı başlat" }).click();
+  await expect(page.getByText("Uyarılarla tamamlandı").first()).toBeVisible({ timeout: 30_000 });
+
+  await page.goto("/musteriler?sinyal=notMobile");
+  const row = page.getByRole("row").nth(1);
+  await expect(row).toContainText("mobil uyumsuz");
+  await row.getByRole("link").first().click();
+  await expect(page.getByRole("heading", { name: "Fırsat puanı" })).toBeVisible();
+  await expect(page.getByText("Sayfada mobil görünüm ayarı yok")).toBeVisible();
+});
+
 test("aydınlatma metni girişsiz açılır, panel sayfaları girişe yönlendirir", async ({ browser }) => {
   const anon = await browser.newPage();
   await anon.goto("/gizlilik");
