@@ -1,7 +1,8 @@
 import { locationLabel, type LocationRef } from "@/data/locations";
 import { sectorByKey } from "@/data/sectors";
 import { formatNumber } from "@/lib/tr/format";
-import { activeGroups, type ContactChannel, type LegalType, type SearchCriteria, type SourceId } from "./criteria";
+import { SIGNALS } from "./signals";
+import { activeGroups, chosenSignals, type ContactChannel, type LegalType, type SearchCriteria, type SourceId } from "./criteria";
 
 export const CONTACT_LABELS: Record<ContactChannel, string> = {
   phone: "telefon",
@@ -108,6 +109,19 @@ export function summarizeCriteria(c: SearchCriteria): string[] {
         ? `Herkese açık ${trJoin(labels)} bilgisi bulunsun.`
         : `Herkese açık ${trJoin(labels, "veya")} bilgilerinden en az biri bulunsun.`,
     );
+  }
+
+  const signals = chosenSignals(c);
+  if (signals.length) {
+    const { minCount, maxCount, minRating, maxRating } = c.opportunity.reviews;
+    const range = (min: number | null, max: number | null, unit: string) =>
+      min !== null && max !== null ? `${formatNumber(min)}–${formatNumber(max)} ${unit}` : min !== null ? `en az ${formatNumber(min)} ${unit}` : max !== null ? `en fazla ${formatNumber(max)} ${unit}` : null;
+    const label = (k: (typeof signals)[number]["key"]) =>
+      k === "reviewRange" ? `yorumlar (${[range(minCount, maxCount, "yorum"), range(minRating, maxRating, "puan")].filter(Boolean).join(", ")})` : SIGNALS[k].label.replace(/^(?!WhatsApp)./, (s) => s.toLocaleLowerCase("tr-TR"));
+    const required = signals.filter((s) => s.mode === "required").map((s) => label(s.key));
+    const scored = signals.filter((s) => s.mode === "score").map((s) => label(s.key));
+    if (required.length) sentences.push(`Zorunlu fırsat kriterleri: ${trJoin(required)}.`);
+    if (scored.length) sentences.push(`Fırsat puanına katkı: ${trJoin(scored)}.`);
   }
 
   const profile: string[] = [];

@@ -3,9 +3,12 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { LocationRef } from "@/data/locations";
+import { isOwnWebsite } from "@/lib/own-website";
+import type { SiteAudit } from "../types";
+import { auditPage, combineAudits, type PageAudit } from "./audit";
 import { extractPageFacts, hostOf, type PageFacts } from "./extract";
 import { isAllowed, parseRobots, type RobotsRules } from "./robots";
-import { sampleSiteHtml } from "./sample";
+import { sampleResponseMs, sampleSiteHtml } from "./sample";
 
 export type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string>; redirect: "manual" }) => Promise<Response>;
 
@@ -19,6 +22,8 @@ export type CrawlOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** Skip the DNS check (tests). */
   skipDnsCheck?: boolean;
+  /** Clock in milliseconds (tests). */
+  clock?: () => number;
 };
 
 type Fact<T> = { value: T; url: string };
@@ -33,7 +38,7 @@ export type SiteFacts = {
   pagesRead: string[];
 };
 
-export type CrawlResult = { ok: true; facts: SiteFacts; requests: number } | { ok: false; reason: string; requests: number };
+export type CrawlResult = { ok: true; facts: SiteFacts; audit?: SiteAudit; requests: number } | { ok: false; reason: string; requests: number };
 
 export const DEFAULT_USER_AGENT = "MusteriBulucuBot/1.0 (+https://findcustomers.io/bot)";
 
@@ -61,34 +66,36 @@ export async function assertPublicUrl(url: URL, skipDns = false): Promise<void> 
 
 const isSampleHost = (host: string) => host.endsWith(".example");
 
-async function readLimited(res: Response, maxBytes: number): Promise<string> {
-  if (!res.body) return "";
+async function readLimited(res: Response, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
+  if (!res.body) return { text: "", truncated: false };
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let truncated = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();
+      truncated = true;
       break;
     }
     chunks.push(value);
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(chunks));
+  return { text: new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(chunks)), truncated };
 }
 
 /**
  * Fetches one URL, following at most 3 same-site redirects. Returns null on any non-HTML
  * or failed response. Sample hosts (.example) are answered from built-in sample pages.
  */
-async function fetchPage(url: string, site: string, o: Required<Omit<CrawlOptions, "fetchImpl">> & { fetchImpl: FetchLike }): Promise<{ html: string; url: string } | null> {
+async function fetchPage(url: string, site: string, o: Required<Omit<CrawlOptions, "fetchImpl">> & { fetchImpl: FetchLike }): Promise<{ html: string; url: string; truncated: boolean } | null> {
   let current = new URL(url);
   for (let hop = 0; hop < 4; hop++) {
     if (isSampleHost(current.hostname)) {
       const html = sampleSiteHtml(current);
-      return html === null ? null : { html, url: current.href };
+      return html === null ? null : { html, url: current.href, truncated: false };
     }
     await assertPublicUrl(current, o.skipDnsCheck);
     const ctrl = new AbortController();
@@ -111,7 +118,8 @@ async function fetchPage(url: string, site: string, o: Required<Omit<CrawlOption
       if (!res.ok) return null;
       const type = res.headers.get("content-type") ?? "";
       if (type && !/html/i.test(type)) return null;
-      return { html: await readLimited(res, o.maxBytes), url: current.href };
+      const { text, truncated } = await readLimited(res, o.maxBytes);
+      return { html: text, url: current.href, truncated };
     } catch {
       return null;
     } finally {
@@ -121,7 +129,7 @@ async function fetchPage(url: string, site: string, o: Required<Omit<CrawlOption
   return null;
 }
 
-async function loadRobots(origin: string, o: Required<Omit<CrawlOptions, "fetchImpl">> & { fetchImpl: FetchLike }): Promise<RobotsRules> {
+async function loadRobots(origin: string, o: Required<Omit<CrawlOptions, "fetchImpl">> & { fetchImpl: FetchLike }): Promise<RobotsRules & { unreachable?: boolean }> {
   const host = new URL(origin).hostname;
   if (isSampleHost(host)) return { allow: [], disallow: [], crawlDelaySec: null };
   try {
@@ -133,12 +141,12 @@ async function loadRobots(origin: string, o: Required<Omit<CrawlOptions, "fetchI
       // RFC 9309: 4xx means "no rules"; 5xx or network failure means "assume disallowed".
       if (res.status >= 500) return { allow: [], disallow: ["/"], crawlDelaySec: null };
       if (!res.ok) return { allow: [], disallow: [], crawlDelaySec: null };
-      return parseRobots(await readLimited(res, 200_000), o.userAgent);
+      return parseRobots((await readLimited(res, 200_000)).text, o.userAgent);
     } finally {
       clearTimeout(timer);
     }
   } catch {
-    return { allow: [], disallow: ["/"], crawlDelaySec: null };
+    return { allow: [], disallow: ["/"], crawlDelaySec: null, unreachable: true };
   }
 }
 
@@ -152,8 +160,23 @@ function merge(facts: SiteFacts, page: PageFacts, url: string) {
   for (const p of page.phones) if (!facts.phones.some((x) => x.value === p)) facts.phones.push({ value: p, url });
 }
 
-/** Reads the home page and up to `maxPages - 1` contact/about pages of a company website. */
+/** Contact pages first: they hold the form and the e-mail; about pages only if there is room. */
+const isContactPath = (url: string) => /iletisim|ileti%C5%9Fim|contact|ulasin|ula%C5%9F/i.test(new URL(url).pathname);
+
+/**
+ * Reads a company website. When https does not answer at all, http is tried once, so sites
+ * without a secure connection are found instead of being reported as unreachable.
+ */
 export async function crawlSite(website: string, options: CrawlOptions = {}): Promise<CrawlResult> {
+  if (/^(https?:\/\/)?[^/]+\./i.test(website) && !isOwnWebsite(website)) return { ok: false, reason: "Sosyal medya ya da pazar yeri sayfası; firmanın kendi sitesi değil.", requests: 0 };
+  const first = await crawlOnce(website, options);
+  if (first.ok || !first.unreachable || /^http:/i.test(website)) return first;
+  const second = await crawlOnce(`http://${website.replace(/^https:\/\//i, "")}`, options);
+  return second.ok ? { ...second, requests: first.requests + second.requests } : { ok: false, reason: first.reason, requests: first.requests + second.requests };
+}
+
+/** Reads the home page and up to `maxPages - 1` contact/about pages of a company website. */
+async function crawlOnce(website: string, options: CrawlOptions): Promise<CrawlResult & { unreachable?: boolean }> {
   const o = {
     fetchImpl: options.fetchImpl ?? ((url, init) => fetch(url, init)),
     userAgent: options.userAgent ?? process.env.WEBSITE_USER_AGENT ?? DEFAULT_USER_AGENT,
@@ -163,6 +186,7 @@ export async function crawlSite(website: string, options: CrawlOptions = {}): Pr
     delayMs: options.delayMs ?? 500,
     sleep: options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))),
     skipDnsCheck: options.skipDnsCheck ?? false,
+    clock: options.clock ?? (() => performance.now()),
   };
   let start: URL;
   try {
@@ -174,22 +198,35 @@ export async function crawlSite(website: string, options: CrawlOptions = {}): Pr
   const robots = await loadRobots(start.origin, o);
   let requests = isSampleHost(start.hostname) ? 0 : 1;
   const delay = Math.max(o.delayMs, Math.min((robots.crawlDelaySec ?? 0) * 1000, 10_000));
+  if (robots.unreachable) return { ok: false, reason: "Web sitesine ulaşılamadı.", requests, unreachable: true };
   if (!isAllowed(robots, start.pathname || "/")) return { ok: false, reason: "robots.txt bu sitenin okunmasına izin vermiyor.", requests };
 
   const facts: SiteFacts = { name: null, description: null, address: null, location: null, emails: [], phones: [], pagesRead: [] };
+  const startedAt = o.clock();
   const home = await fetchPage(start.href, site, o);
+  const responseMs = isSampleHost(start.hostname) ? sampleResponseMs(start) : o.clock() - startedAt;
   requests++;
   if (!home) return { ok: false, reason: "Web sitesine ulaşılamadı.", requests };
   const homeFacts = extractPageFacts(home.html, home.url);
   merge(facts, homeFacts, home.url);
+  const audits: PageAudit[] = [auditPage(home.html, home.truncated)];
+  let missedPages = false;
 
-  for (const link of homeFacts.contactLinks.slice(0, o.maxPages - 1)) {
+  const links = [...homeFacts.contactLinks].sort((a, b) => Number(isContactPath(b)) - Number(isContactPath(a)));
+  for (const link of links.slice(0, o.maxPages - 1)) {
     const path = new URL(link).pathname;
-    if (!isAllowed(robots, path)) continue;
+    if (!isAllowed(robots, path)) {
+      if (isContactPath(link)) missedPages = true;
+      continue;
+    }
     await o.sleep(delay);
     const page = await fetchPage(link, site, o);
     requests++;
-    if (page) merge(facts, extractPageFacts(page.html, page.url), page.url);
+    if (page) {
+      merge(facts, extractPageFacts(page.html, page.url), page.url);
+      audits.push(auditPage(page.html, page.truncated));
+    } else if (isContactPath(link)) missedPages = true;
   }
-  return { ok: true, facts, requests };
+  const audit = combineAudits(audits, { https: home.url.startsWith("https:"), responseMs, missedPages });
+  return { ok: true, facts, audit, requests };
 }

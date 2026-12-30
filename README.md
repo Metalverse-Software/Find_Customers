@@ -46,6 +46,10 @@ Kriter tabanlı potansiyel müşteri bulma uygulaması. Sektör, il, ilçe ve an
 - **Google şartlarına uygun saklama** (varsayılan): Google yalnızca firmaları bulmak ve süzmek için kullanılır, yalnızca `place_id` saklanır; kaydedilen bilgiler firmanın kendi sitesinden gelir. Ayrıntı: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - Anahtar yokken **örnek mod**: açıkça DEMO işaretli örnek Google yanıtları ve örnek siteler.
 
+## Fırsat puanı
+
+Arama sihirbazındaki **Fırsat kriterleri** adımı (aktif işletme, bağımsız işletme, sitesi yok, mobil uyumsuz site, form/fiyat/WhatsApp yok, güvenli bağlantı yok, yavaş ya da eski site …) her firmaya 0–100 fırsat puanı ve nedenini yazar. Potansiyel Müşteriler varsayılan olarak bu puana göre sıralanır; kriterlere göre süzülebilir ve dışa aktarılır. Kurallar: `docs/PROVIDERS.md`.
+
 ## Faz 6'da neler var
 
 - **Dışa aktarma** (`/disa-aktarimlar`): Potansiyel Müşteriler tablosundaki filtreler veya bir liste CSV (UTF-8 BOM, `;`, Excel'de Türkçe karakterlerle açılır) ya da XLSX olarak indirilir. Hariç tutulan ve engellenen firmalar hiçbir zaman dosyaya girmez; örnek (DEMO) kayıtlar yalnızca istenirse ve işaretli olarak eklenir. Formül enjeksiyonuna karşı hücreler korunur. Her indirme kaydedilir (kim, ne zaman, kaç firma, hangi filtre). İndirmeden önce KVKK/İYS onay kutusu zorunludur.

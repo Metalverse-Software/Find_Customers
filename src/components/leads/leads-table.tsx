@@ -8,11 +8,14 @@ import type { FormState } from "@/modules/auth/actions";
 import { bulkLeadAction } from "@/modules/leads/actions";
 import type { Band } from "@/modules/leads/scoring";
 import { COMPANY_STATUSES, STATUS_LABELS } from "@/modules/leads/status";
-import { CompanyStatusBadge, CompletenessMeter, ScoreBadge } from "./badges";
+import { LiveName } from "./live-name";
+import { CompanyStatusBadge, CompletenessMeter, OpportunityBadge, ScoreBadge } from "./badges";
 
 export type LeadRow = {
   id: string;
   name: string;
+  /** Set when the name may not be stored and is fetched live from Google. */
+  placeId: string | null;
   isDemo: boolean;
   sector: string | null;
   province: string | null;
@@ -21,6 +24,9 @@ export type LeadRow = {
   website: string | null;
   phone: string | null;
   emails: string[];
+  opportunity: number | null;
+  reasons: string[];
+  unverified: string[];
   score: number | null;
   band: Band | null;
   completeness: number;
@@ -181,7 +187,7 @@ export function LeadsTable({
       ) : null}
 
       <div className="relative -mx-5 overflow-x-auto px-5">
-        <table className="w-full min-w-[1600px] border-separate border-spacing-0 text-left text-sm">
+        <table className="w-full min-w-[1840px] border-separate border-spacing-0 text-left text-sm">
           <thead className="text-xs font-semibold whitespace-nowrap text-muted uppercase">
             <tr>
               <th scope="col" className="sticky left-0 z-10 min-w-64 border-b border-line bg-white py-2.5 pr-4">
@@ -198,6 +204,7 @@ export function LeadsTable({
                   Firma
                 </span>
               </th>
+              <th scope="col" className="min-w-60 border-b border-line py-2.5 pr-4">Fırsat</th>
               <th scope="col" className="border-b border-line py-2.5 pr-4">İl</th>
               <th scope="col" className="border-b border-line py-2.5 pr-4">İlçe</th>
               <th scope="col" className="min-w-48 border-b border-line py-2.5 pr-4">Adres</th>
@@ -206,7 +213,7 @@ export function LeadsTable({
               <th scope="col" className="border-b border-line py-2.5 pr-4">E-posta 1</th>
               <th scope="col" className="border-b border-line py-2.5 pr-4">E-posta 2</th>
               <th scope="col" className="border-b border-line py-2.5 pr-4">E-posta 3</th>
-              <th scope="col" className="border-b border-line py-2.5 pr-4">Puan</th>
+              <th scope="col" className="border-b border-line py-2.5 pr-4">Uyum puanı</th>
               <th scope="col" className="border-b border-line py-2.5 pr-4">Veri durumu</th>
               <th scope="col" className="border-b border-line py-2.5 pr-4">Durum</th>
               <th scope="col" className="border-b border-line py-2.5">Son kontrol</th>
@@ -232,7 +239,7 @@ export function LeadsTable({
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <Link href={`/musteriler/${r.id}`} className="font-semibold text-brand-700 hover:underline">
-                            {r.name}
+                            {r.placeId ? <LiveName placeId={r.placeId} fallback={r.name} showAddress /> : r.name}
                           </Link>
                           {r.isDemo ? <DemoBadge /> : null}
                         </span>
@@ -248,6 +255,9 @@ export function LeadsTable({
                         ) : null}
                       </span>
                     </span>
+                  </td>
+                  <td className={cell}>
+                    <OpportunityBadge score={r.opportunity} reasons={r.reasons} unverified={r.unverified} />
                   </td>
                   <td className={cell}>{r.province ?? dash}</td>
                   <td className={cell}>{r.district ?? dash}</td>

@@ -8,9 +8,10 @@ import { formatDateTime, formatNumber } from "@/lib/tr/format";
 import { can } from "@/modules/auth/permissions";
 import { PAGE_SIZE, SORTS, activeFilterCount, leadsHref, parseLeadFilters } from "@/modules/leads/filters";
 import { getScoringRules } from "@/modules/leads/import";
-import { getLeadList, getTag, listCompanies, listLeadLists, listTags, tagsForCompanies } from "@/modules/leads/queries";
+import { getLeadList, getTag, listCompanies, listLeadLists, listTags, placeIdsFor, tagsForCompanies } from "@/modules/leads/queries";
 import { BAND_LABELS, bandFor } from "@/modules/leads/scoring";
 import { COMPANY_STATUSES, STATUS_LABELS, completeness } from "@/modules/leads/status";
+import { SIGNALS, SIGNAL_KEYS, opportunityReasons, unverifiedSignals } from "@/modules/search/signals";
 import { requirePermission } from "@/modules/workspace/context";
 
 export const metadata: Metadata = { title: "Potansiyel Müşteriler" };
@@ -28,13 +29,14 @@ export default async function LeadsPage(props: PageProps<"/musteriler">) {
     f.liste ? getLeadList(ws, f.liste) : null,
     f.etiket ? getTag(ws, f.etiket) : null,
   ]);
-  const tagMap = await tagsForCompanies(rows.map((r) => r.id));
+  const [tagMap, placeIds] = await Promise.all([tagsForCompanies(rows.map((r) => r.id)), placeIdsFor(rows)]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = activeFilterCount(f) > 0;
 
   const data: LeadRow[] = rows.map((c) => ({
     id: c.id,
     name: c.name,
+    placeId: placeIds.get(c.id) ?? null,
     isDemo: c.isDemo,
     sector: c.sectors.map((s) => sectorByKey(s)?.label).find(Boolean) ?? c.categories[0] ?? null,
     province: c.cityCode ? (provinceByCode(c.cityCode)?.name ?? null) : null,
@@ -43,6 +45,9 @@ export default async function LeadsPage(props: PageProps<"/musteriler">) {
     website: c.website,
     phone: c.phones[0] ?? null,
     emails: c.emails.slice(0, 3),
+    opportunity: c.opportunityScore,
+    reasons: opportunityReasons(c.opportunity),
+    unverified: unverifiedSignals(c.opportunity),
     score: c.score,
     band: bandFor(c.score, rules.bands),
     completeness: completeness(c),
@@ -118,12 +123,23 @@ export default async function LeadsPage(props: PageProps<"/musteriler">) {
             </Select>
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-[#344054]">
-            Puan
+            Uyum puanı
             <Select name="bant" defaultValue={f.bant ?? ""}>
               <option value="">Tümü</option>
               {(["strong", "good", "possible", "weak"] as const).map((b) => (
                 <option key={b} value={b}>
                   {BAND_LABELS[b]}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-[#344054]">
+            Fırsat
+            <Select name="sinyal" defaultValue={f.sinyal ?? ""}>
+              <option value="">Tümü</option>
+              {SIGNAL_KEYS.map((k) => (
+                <option key={k} value={k}>
+                  {SIGNALS[k].label}
                 </option>
               ))}
             </Select>

@@ -53,7 +53,8 @@ export function samplePlace(query: string, index: number): PlaceResult {
   const n = String(spec.n).padStart(3, "0");
   const hasSite = index % 5 !== 4;
   return {
-    id: `ornek_place_${hash(query).toString(36)}_${index}`,
+    // Carries the spec, so the live lookup can answer for this id like Google does.
+    id: `ornek_place_${hash(query).toString(36)}_${index}_n${spec.n}_s${spec.sector}_il${spec.cityCode}_d${spec.district}`,
     displayName: { text: sampleName(spec), languageCode: "tr" },
     formattedAddress: `Örnek Mah. Deneme Sk. No:${(spec.n % 90) + 1}, ${district}/${province.name}`,
     addressComponents: [
@@ -64,8 +65,31 @@ export function samplePlace(query: string, index: number): PlaceResult {
     primaryTypeDisplayName: { text: `${(SECTORS[spec.sector] ?? SECTORS[0]).label} (örnek)`, languageCode: "tr" },
     types: ["point_of_interest", "establishment"],
     businessStatus: index % 13 === 12 ? "CLOSED_PERMANENTLY" : "OPERATIONAL",
-    websiteUri: hasSite ? `https://${sampleHost(spec)}/` : undefined,
+    // Every 6th sample site has no secure connection.
+    websiteUri: hasSite ? `${spec.n % 6 === 0 ? "http" : "https"}://${sampleHost(spec)}/` : undefined,
+    ...sampleReviews(spec.n),
     nationalPhoneNumber: r() > 0.2 ? `0000 000 ${n.slice(0, 2)} ${n.slice(1)}` : undefined,
+  };
+}
+
+/** Sample answer of a Place Details request. */
+export function samplePlaceById(id: string): PlaceResult | null {
+  const m = /_n(\d+)_s(\d+)_il(\d+)_d(\d+)$/.exec(id);
+  const province = m && provinceByCode(m[3]);
+  if (!m || !province) return null;
+  const spec: SampleSpec = { n: Number(m[1]), sector: Number(m[2]), cityCode: m[3], district: Number(m[4]) };
+  return { id, displayName: { text: sampleName(spec) }, formattedAddress: `Örnek Mah. Deneme Sk. No:${(spec.n % 90) + 1}, ${province.districts[spec.district] ?? province.districts[0]}/${province.name}` };
+}
+
+/** Mixed review profiles: recent, old and none, few and many. */
+function sampleReviews(n: number): Pick<PlaceResult, "rating" | "userRatingCount" | "reviews"> {
+  const count = [0, 3, 18, 64, 150, 900][n % 6];
+  if (!count) return {};
+  const newestDaysAgo = n % 5 === 0 ? 400 : 20 + (n % 90);
+  return {
+    rating: 3 + (n % 20) / 10,
+    userRatingCount: count,
+    reviews: Array.from({ length: Math.min(count, 5) }, (_, i) => ({ publishTime: new Date(Date.now() - (newestDaysAgo + i * 45) * 86_400_000).toISOString() })),
   };
 }
 

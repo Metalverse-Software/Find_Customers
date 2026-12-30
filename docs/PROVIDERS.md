@@ -58,6 +58,7 @@ Bu yüzden varsayılan mod `GOOGLE_PLACES_STORE=ids_only`:
 2. Elenen kayıtlardan yalnızca `place_id` (kayıt kimliği) ve eleme nedeni saklanır.
 3. Uygun kayıtların web sitesi okunur; firma adı, adres, il/ilçe, telefon, e-posta ve tanıtım **firmanın kendi sitesinden** alınır ve kaynak izi o sayfanın adresidir.
 4. Sitesi olmayan, ulaşılamayan ya da sitesinde firma adı bulunamayan kayıtlar eklenmez ("Saklanabilir bilgi yok").
+   - İstisna: "Sitesi hiç yok" kriteri ya da "Web sitesi olmayan firmalar" seçiliyse sitesiz işletme, Google'daki adı yazılmadan "Web sitesi olmayan işletme (…)" olarak ve yalnızca `place_id` ile eklenir. Ekranda adı ve adresi `google/live.ts` ile Google'dan **canlı** alınır (Place Details Pro, ayda 5.000 ücretsiz, sonra 1.000 istekte 17 $); veritabanına, önbelleğe ya da dışa aktarmaya yazılmaz. Yalnızca görünen satırlar için istek atılır, aylık sınır `GOOGLE_PLACES_MONTHLY_DETAILS_LIMIT` (sayaç: `api_usage`). Dışa aktarmada adın yerine Google Maps bağlantısı bulunur. Herhangi bir fırsat kriteri seçiliyse sitesi okunamayan firma, alan adıyla eklenir ve kriterleri "doğrulanamadı" görünür.
 5. Firma sayfasında "Google Maps'te aç" bağlantısı `place_id` ile kurulur.
 
 `GOOGLE_PLACES_STORE=full` Google'ın ad, adres ve telefonunu da saklar ve Veri Kaynakları sayfasında uyarı gösterir. Bu mod Google şartlarına aykırıdır, anahtarın askıya alınmasına yol açabilir; yalnızca bilinçli bir kararla açılmalıdır. Google içeriği gösterilen yerde kaynak "Google Maps" olarak yazılır (atıf kuralı).
@@ -65,6 +66,15 @@ Bu yüzden varsayılan mod `GOOGLE_PLACES_STORE=ids_only`:
 ### Örnek mod
 
 Anahtar yokken (ve `GOOGLE_PLACES_SAMPLE=false` ile kapatılmadıysa) bağdaştırıcı gerçek API yerine `google/sample.ts` içindeki örnek yanıtları kullanır. Kayıtlar DEMO olarak saklanır, adlar "Örnek …", siteler `.example`, telefonlar `+90 000` ile başlar. Örnek sitelerin sayfaları `website/sample.ts` içinde üretilir, ağa çıkılmaz. Anahtar girildiğinde örnek mod kendiliğinden devre dışı kalır.
+
+## Fırsat kriterleri
+
+Tanımlar ve ağırlıklar `src/modules/search/signals.ts`, karar kuralları `src/modules/leads/opportunity.ts`, site ölçümü `src/modules/providers/website/audit.ts` içindedir. Her kriter "puana katkı" ya da "zorunlu" seçilir ve `match` / `fail` / `unknown` (doğrulanamadı) sonucu verir. Zorunlu kriter yalnızca `fail` durumunda eler. Puan = karşılanan ağırlık / geçerli ağırlık × 100; doğrulanamayan kriter puan kazandırmaz.
+
+- **Google yorumları**: "Yorum sayısı ve puan aralığı" `rating` ve `userRatingCount` alanlarını ister (Enterprise, ek ücret yok). "Aktif işletme" `reviews` alanını ister; istek Enterprise + Atmosphere SKU'suna geçer (1.000 istekte 40 $, Aralık 2026). Alanlar yalnızca bu kriterler seçiliyse istenir. Google en fazla 5 yorumu ilgi sırasıyla verir; hepsi eskiyse ve daha fazla yorum varsa sonuç "doğrulanamadı" olur. Yorum sayısı, puan ve tarih saklanmaz; yalnızca kriterin sonucu saklanır. API işletme sahibinin yorum yanıtlarını vermez, bu yüzden "yorumlara yanıt veriyor" kriteri yoktur.
+- **Site ölçümü** en fazla 3 sayfanın HTML'inden yapılır. Sayfa JavaScript ile çiziliyorsa, kesildiyse ya da iletişim sayfası okunamadıysa "yok" denmez, "doğrulanamadı" denir. Mobil uyum `viewport` ayarına, güncellik telif yılına bakar; yavaşlık tek ölçümdür (3 sn).
+- **Zincir tespiti**: `src/data/chains.ts` listesi; ayrıca bir aramada aynı site 3+ adreste ya da aynı ad 4+ adreste (farklı siteler olmadan) çıkarsa şube sayılır.
+- Instagram, Facebook, pazar yeri vb. adresler firmanın kendi sitesi sayılmaz (`src/lib/own-website.ts`).
 
 ## Firma web siteleri
 

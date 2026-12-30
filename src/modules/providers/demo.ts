@@ -94,7 +94,29 @@ export function generateDemoItem(c: SearchCriteria, index: number): SourceItem {
   if (company.employees !== null) fields.employees = prov("low");
   fields.legalType = prov("medium");
 
-  return { providerRecordId: `demo-${seed.toString(36)}-${n}`, sourceUrl: url, company, fields };
+  // Separate generator, so adding these never changes the companies above.
+  const s = rng(seed + index * 104_729 + 1);
+  const count = Math.floor(s() ** 3 * 600);
+  const site: SourceItem["site"] = !hasWebsite
+    ? null
+    : s() < 0.08
+      ? { status: "unread", reason: "web sitesine ulaşılamadı" }
+      : {
+          status: "ok",
+          audit: {
+            mobile: s() > 0.4,
+            form: s() > 0.45,
+            price: s() > 0.7,
+            quickContact: s() > 0.5,
+            social: s() > 0.4,
+            https: s() > 0.2,
+            responseMs: Math.round(400 + s() ** 3 * 5000),
+            copyrightYear: s() > 0.3 ? new Date().getFullYear() - Math.floor(s() * 6) : null,
+          },
+        };
+  const reviews = { count, rating: count ? Math.round((3 + s() * 2) * 10) / 10 : null, dates: count ? [new Date(Date.now() - Math.floor(s() * 330) * 86_400_000).toISOString()] : [] };
+
+  return { providerRecordId: `demo-${seed.toString(36)}-${n}`, sourceUrl: url, company, fields, site, reviews };
 }
 
 const delayMs = () => Number(process.env.DEMO_PROVIDER_DELAY_MS ?? 400);

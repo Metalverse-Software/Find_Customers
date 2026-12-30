@@ -8,8 +8,10 @@ import { recordAudit } from "@/modules/audit/audit";
 import { isSuppressed, loadSuppressionSet } from "@/modules/compliance/suppression";
 import { leadsHref, type LeadFilters } from "@/modules/leads/filters";
 import { getScoringRules } from "@/modules/leads/import";
-import { leadConditions, tagsForCompanies } from "@/modules/leads/queries";
+import { mapsUrl } from "@/modules/providers/google/places";
+import { leadConditions, placeIdsFor, tagsForCompanies } from "@/modules/leads/queries";
 import { BAND_LABELS, bandFor } from "@/modules/leads/scoring";
+import { opportunityReasons, unverifiedSignals } from "@/modules/search/signals";
 import { STATUS_LABELS, type CompanyStatus } from "@/modules/leads/status";
 import { toCsv, toXlsx, type Table } from "./format";
 
@@ -29,11 +31,15 @@ export const EXPORT_HEADERS = [
   "E-posta 1",
   "E-posta 2",
   "E-posta 3",
-  "Puan",
+  "Fırsat puanı",
+  "Fırsat nedenleri",
+  "Doğrulanamayan kriterler",
+  "Uyum puanı",
   "Bant",
   "Durum",
   "Etiketler",
   "Son kontrol",
+  "Google Maps",
   "Örnek veri",
 ];
 
@@ -69,13 +75,13 @@ export async function createExport(req: ExportRequest, db: Db = defaultDb): Prom
     .select()
     .from(companies)
     .where(and(...where))
-    .orderBy(sql`${companies.score} DESC NULLS LAST`, asc(sql`${companies.name} COLLATE "tr-TR-x-icu"`))
+    .orderBy(sql`${companies.opportunityScore} DESC NULLS LAST`, sql`${companies.score} DESC NULLS LAST`, asc(sql`${companies.name} COLLATE "tr-TR-x-icu"`))
     .limit(MAX_EXPORT_ROWS + 1);
   const set = await loadSuppressionSet(req.workspaceId, db);
   const kept = rows.slice(0, MAX_EXPORT_ROWS).filter((c) => !isSuppressed(set, c));
   const suppressed = Math.min(rows.length, MAX_EXPORT_ROWS) - kept.length;
   if (kept.length === 0) return { data: new Uint8Array(), fileName: "", contentType: "", rowCount: 0, suppressed };
-  const tagMap = await tagsForCompanies(kept.map((c) => c.id), db);
+  const [tagMap, placeIds] = await Promise.all([tagsForCompanies(kept.map((c) => c.id), db), placeIdsFor(kept, db)]);
 
   const table: Table = {
     headers: EXPORT_HEADERS,
@@ -93,11 +99,16 @@ export async function createExport(req: ExportRequest, db: Db = defaultDb): Prom
         c.emails[0] ?? null,
         c.emails[1] ?? null,
         c.emails[2] ?? null,
+        c.opportunityScore,
+        opportunityReasons(c.opportunity).join(", ") || null,
+        unverifiedSignals(c.opportunity).join(", ") || null,
         c.score,
         band ? BAND_LABELS[band] : null,
         STATUS_LABELS[c.status as CompanyStatus] ?? c.status,
         (tagMap.get(c.id) ?? []).join(", ") || null,
         dateFmt.format(c.lastCheckedAt),
+        // Nameless companies: the link is all that may leave the app.
+        placeIds.has(c.id) ? mapsUrl(placeIds.get(c.id)!) : null,
         c.isDemo ? "Evet (örnek)" : "Hayır",
       ];
     }),

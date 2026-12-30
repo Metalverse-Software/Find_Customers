@@ -18,6 +18,7 @@ import {
 } from "@/modules/search/criteria";
 import type { SourceOption } from "@/modules/providers/registry";
 import { CONTACT_LABELS, LEGAL_TYPE_LABELS, summarizeCriteria } from "@/modules/search/summary";
+import { SignalPicker } from "./signal-picker";
 import { CheckboxGroup, LocationPicker, RadioGroup, TagInput } from "./inputs";
 
 
@@ -291,6 +292,20 @@ export function CriteriaWizard(props: {
               <Alert tone="info">
                 Yalnızca kurumsal ve herkese açık iletişim bilgileri toplanır (örn. info@, satis@, firma telefonu). Kişisel cep numaraları ve özel e-posta adresleri
                 hedeflenmez, tahminle üretilmez.
+              </Alert>
+            </>
+          )}
+
+          {step === "firsat" && (
+            <>
+              <p className="text-sm text-muted">
+                Çalışan, ulaşılabilir ve sitesini iyileştirmeye ihtiyacı olan işletmeleri öne çıkarır. Seçtikleriniz 0–100 arası bir <strong>fırsat puanı</strong> oluşturur;
+                sonuçlar buna göre sıralanır ve her sonuçta puanın nedeni yazar.
+              </p>
+              <SignalPicker value={criteria.opportunity} onChange={(v) => update("opportunity", v)} />
+              <Alert tone="info">
+                “Zorunlu” kriteri açıkça karşılamayan firmalar elenir. Sitesi okunamayan ya da bilgisi bulunmayan firmalar elenmez; ilgili kriter “doğrulanamadı” olarak görünür
+                ve puan kazandırmaz. Zorunlu kriter arttıkça liste kısalır.
               </Alert>
             </>
           )}

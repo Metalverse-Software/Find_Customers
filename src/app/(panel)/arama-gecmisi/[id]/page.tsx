@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh, CancelRunButton, StartRunButton } from "@/components/runs/run-controls";
 import { DemoBadge, RunStatusBadge } from "@/components/runs/run-badges";
+import { LiveName } from "@/components/leads/live-name";
+import { SITELESS_NAME } from "@/modules/leads/status";
 import { Alert, Card, PageHeader, cx } from "@/components/ui";
 import { locationLabel } from "@/data/locations";
 import { formatDateTime, formatNumber } from "@/lib/tr/format";
@@ -11,6 +13,8 @@ import { getAdapter } from "@/modules/providers/registry";
 import { getRun, listRunEvents, listRunRecords } from "@/modules/runs/repo";
 import { REJECT_REASON_LABELS, elapsedSeconds, formatDuration, isActive, waitingTooLong } from "@/modules/runs/status";
 import type { CandidateCompany, MatchResult } from "@/modules/search/match";
+import { chosenSignals, parseCriteria } from "@/modules/search/criteria";
+import { SIGNALS, opportunityReasons, unverifiedSignals, type SignalResult } from "@/modules/search/signals";
 import { summarizeCriteria } from "@/modules/search/summary";
 import { requirePermission } from "@/modules/workspace/context";
 
@@ -48,7 +52,8 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
   const active = isActive(run.status);
   const elapsed = elapsedSeconds(run);
   const canRun = can(ctx.role, "search", "run");
-  const summary = summarizeCriteria(run.criteria);
+  const parsed = parseCriteria(run.criteria); // older runs lack newer criteria fields
+  const summary = parsed.ok ? summarizeCriteria(parsed.criteria) : [];
 
   return (
     <>
@@ -96,7 +101,7 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
           <p className="text-sm">
             Potansiyel müşterilere aktarım: <strong>{formatNumber(run.newCompanies)}</strong> yeni firma, <strong>{formatNumber(run.updatedCompanies)}</strong> güncellenen firma
             {run.excludedCompanies ? <>, {formatNumber(run.excludedCompanies)} hariç tutulmuş firma (değiştirilmedi)</> : null}.{" "}
-            <Link href="/musteriler?sirala=yeni" className="font-semibold text-brand-700 hover:underline">
+            <Link href={parsed.ok && chosenSignals(parsed.criteria).length ? "/musteriler" : "/musteriler?sirala=yeni"} className="font-semibold text-brand-700 hover:underline">
               Potansiyel Müşteriler’e git
             </Link>
           </p>
@@ -156,12 +161,18 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
                   {records.map((r) => {
                     const c = (r.data as { company: CandidateCompany }).company;
                     const m = r.match as unknown as MatchResult;
+                    const signals = (r.match as { opportunity?: SignalResult[] }).opportunity ?? [];
+                    const failed = signals.filter((s) => s.mode === "required" && s.result === "fail").map((s) => SIGNALS[s.key].label);
+                    const reasons = opportunityReasons(signals);
+                    const unverified = unverifiedSignals(signals);
                     const unknown = Object.entries(m.groups ?? {}).filter(([, v]) => v === "unknown").map(([g]) => GROUP_LABELS[g] ?? g);
                     return (
                       <tr key={r.id} className="border-b border-line align-top last:border-0">
                         <td className="py-2.5 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold">
-                            {c.name ? (
+                            {c.name?.startsWith(SITELESS_NAME) && r.providerKey === "google_places" ? (
+                              <LiveName placeId={r.providerRecordId} fallback={c.name} />
+                            ) : c.name ? (
                               c.name
                             ) : r.sourceUrl ? (
                               <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-brand-700 underline">
@@ -185,6 +196,9 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
                           ) : (
                             <span className="font-medium text-[#b42318]">Elendi: {REJECT_REASON_LABELS[r.rejectReason ?? "criteria"] ?? r.rejectReason}</span>
                           )}
+                          {r.rejectReason === "opportunity" && failed.length ? <div className="text-xs text-muted">Karşılanmayan: {failed.join(", ")}</div> : null}
+                          {r.status === "accepted" && reasons.length ? <div className="text-xs text-muted">Fırsat: {reasons.join(", ")}</div> : null}
+                          {r.status === "accepted" && unverified.length ? <div className="text-xs text-muted">Doğrulanamadı: {unverified.join(", ")}</div> : null}
                           {unknown.length ? <div className="text-xs text-muted">Bilinmeyen: {unknown.join(", ")}</div> : null}
                         </td>
                       </tr>

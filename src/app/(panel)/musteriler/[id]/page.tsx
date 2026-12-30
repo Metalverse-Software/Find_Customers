@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { CompanyStatusBadge, ScoreBadge } from "@/components/leads/badges";
+import { CompanyStatusBadge, OpportunityBadge, ScoreBadge } from "@/components/leads/badges";
 import {
   DeleteNoteButton,
   ListForm,
@@ -12,6 +12,7 @@ import {
   StatusForm,
   TagForm,
 } from "@/components/leads/company-forms";
+import { LiveName } from "@/components/leads/live-name";
 import { EraseCompanyForm } from "@/components/compliance/forms";
 import { DemoBadge } from "@/components/runs/run-badges";
 import { Alert, Card, PageHeader, buttonClass } from "@/components/ui";
@@ -33,10 +34,11 @@ import {
   type Evidence,
 } from "@/modules/leads/queries";
 import { bandFor } from "@/modules/leads/scoring";
-import { CONFLICT_LABELS, MATCH_RULE_LABELS, STATUS_LABELS, isCompanyStatus } from "@/modules/leads/status";
+import { CONFLICT_LABELS, MATCH_RULE_LABELS, SITELESS_NAME, STATUS_LABELS, isCompanyStatus } from "@/modules/leads/status";
 import { getAdapter } from "@/modules/providers/registry";
 import { FIELD_LABELS, type FieldProvenance } from "@/modules/providers/types";
 import { LEGAL_TYPE_LABELS } from "@/modules/search/summary";
+import { SIGNALS, opportunityReasons } from "@/modules/search/signals";
 import { requirePermission } from "@/modules/workspace/context";
 
 export const metadata: Metadata = { title: "Firma detayı" };
@@ -118,6 +120,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
   const band = bandFor(company.score, rules.bands);
   const outdated = company.scoreVersion !== null && company.scoreVersion !== rules.version;
   const runs = [...new Map(evidence.map((e) => [e.runId, e])).values()];
+  const placeId = company.name.startsWith(SITELESS_NAME) ? (evidence.find((e) => e.providerKey === "google_places")?.providerRecordId ?? null) : null;
   const mapsLink = evidence.find((e) => e.providerKey === "google_places" && e.sourceUrl)?.sourceUrl ?? null;
 
   return (
@@ -128,7 +131,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
         </Link>
       </div>
       <PageHeader
-        title={company.name}
+        title={placeId ? <LiveName placeId={placeId} fallback={company.name} showAddress /> : company.name}
         description={[sectors[0] ?? company.categories[0], province && company.district ? `${province} / ${company.district}` : province].filter(Boolean).join(" · ") || undefined}
         actions={
           <span className="flex items-center gap-2">
@@ -147,6 +150,11 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
           Bu kayıt <strong>DEMO kaynaktan</strong> gelen örnek veridir; gerçek bir firmaya ait değildir. Adlar “Örnek …”, alan adları .example ve telefonlar +90 000 ile başlar.
         </Alert>
       ) : null}
+      {placeId ? (
+        <Alert tone="info">
+          Bu işletmenin adı ve adresi Google’dan canlı gösterilir, kaydedilmez. Telefonu için “Google Maps&apos;te aç” bağlantısını kullanın.
+        </Alert>
+      ) : null}
       {company.conflicts.length ? (
         <Alert tone="warning">
           Kaynaklar şu alanlarda farklı bilgi veriyor: <strong>{company.conflicts.map((c) => CONFLICT_LABELS[c] ?? c).join(", ")}</strong>. İlk bulunan değer gösteriliyor;
@@ -160,7 +168,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
             <h2 className="mb-1 font-display text-lg font-bold">Firma bilgileri</h2>
             <dl>
               <Row label="Firma adı" evidence={evidence} field="name">
-                {company.name}
+                {placeId ? "Kaydedilmiyor; sayfanın başında Google’dan canlı gösterilir" : company.name}
               </Row>
               <Row label="Sektör / kategori" evidence={evidence} field="categories">
                 {sectors.length || company.categories.length ? [...sectors, ...company.categories].join(", ") : null}
@@ -219,9 +227,35 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
             </p>
           </Card>
 
+          {company.opportunity?.length ? (
+            <Card className="flex flex-col gap-3">
+              <h2 className="font-display text-lg font-bold">Fırsat puanı</h2>
+              <OpportunityBadge score={company.opportunityScore} reasons={opportunityReasons(company.opportunity)} unverified={[]} />
+              <ul className="flex flex-col divide-y divide-line text-sm">
+                {company.opportunity.map((s) => (
+                  <li key={s.key} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 py-2.5 sm:grid-cols-[1.25rem_220px_minmax(0,1fr)]">
+                    <span aria-hidden="true" className={s.result === "match" ? "font-bold text-brand-700" : "text-subtle"}>
+                      {s.result === "match" ? "✓" : s.result === "fail" ? "✕" : "?"}
+                    </span>
+                    <span className="font-medium">
+                      {SIGNALS[s.key]?.label ?? s.key}
+                      {s.mode === "required" ? <span className="text-xs font-normal text-muted"> (zorunlu)</span> : null}
+                      <span className="sr-only">: {s.result === "match" ? "karşılıyor" : s.result === "fail" ? "karşılamıyor" : "doğrulanamadı"}</span>
+                    </span>
+                    <span className="col-start-2 text-muted sm:col-start-3">{s.note}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs leading-relaxed text-subtle">
+                Site bilgileri firmanın herkese açık en fazla 3 sayfasından otomatik ölçülür. İlk e-postada kullanmadan önce siteye bir göz atın. Doğrulanamayan kriter puan
+                kazandırmaz.
+              </p>
+            </Card>
+          ) : null}
+
           <Card>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-display text-lg font-bold">Puan açıklaması</h2>
+              <h2 className="font-display text-lg font-bold">Uyum puanı açıklaması</h2>
               <ScoreBadge score={company.score} band={band} />
             </div>
             {company.scoreDetails?.length ? (

@@ -3,18 +3,21 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/db";
 import { companies, companySources, scoringSettings, searchRuns, sourceRecords } from "@/db/schema";
 import { isSuppressed, loadSuppressionSet } from "@/modules/compliance/suppression";
+import { isOwnWebsite } from "@/lib/own-website";
 import { normalizeCompanyName, trSearchKey } from "@/lib/tr/normalize";
 import type { FieldProvenance } from "@/modules/providers/types";
 import { parseCriteria } from "@/modules/search/criteria";
 import type { CandidateCompany, MatchResult } from "@/modules/search/match";
+import { SITELESS_NAME } from "./status";
+import { mergeSignals, opportunityScore, type SignalResult } from "@/modules/search/signals";
 import { DEFAULT_RULES, sanitizeRules, scoreCompany, type ScoringRules } from "./scoring";
 
 type CompanyRow = typeof companies.$inferSelect;
 type Fields = Partial<Record<string, FieldProvenance>>;
 
-/** "https://www.Ornek.com.tr/iletisim" → "ornek.com.tr". Null for missing or unparsable URLs. */
+/** "https://www.Ornek.com.tr/iletisim" → "ornek.com.tr". Null for missing URLs and for social or marketplace pages, which many companies share. */
 export function websiteDomain(url: string | null | undefined): string | null {
-  if (!url) return null;
+  if (!url || !isOwnWebsite(url)) return null;
   try {
     const host = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.toLowerCase();
     return host.replace(/^www\./, "") || null;
@@ -111,6 +114,8 @@ function toCandidate(row: Canonical): CandidateCompany {
   };
 }
 
+const isPlaceholderName = (name: string, domain: string | null) => name.startsWith(SITELESS_NAME) || name === domain;
+
 export type ImportResult = { created: number; updated: number; excluded: number; suppressed: number };
 
 /**
@@ -154,10 +159,11 @@ export async function importRunToCompanies(runId: string, db: Db = defaultDb): P
         continue;
       }
       const domain = websiteDomain(incoming.website);
-      const nameNorm = normalizeCompanyName(incoming.name);
+      // Placeholders are not names: they must never join two companies.
+      const nameNorm = isPlaceholderName(incoming.name, domain) ? "" : normalizeCompanyName(incoming.name);
 
       let existing: CompanyRow | undefined;
-      let rule: "domain" | "name_city" | "new" = "new";
+      let rule: "domain" | "name_city" | "source_record" | "new" = "new";
       if (domain) {
         [existing] = await tx
           .select()
@@ -177,19 +183,49 @@ export async function importRunToCompanies(runId: string, db: Db = defaultDb): P
         if (existing) rule = "name_city";
       }
 
+      if (!existing) {
+        // The same record of the same source found again by a later search.
+        const [linked] = await tx
+          .select({ company: companies })
+          .from(companySources)
+          .innerJoin(sourceRecords, eq(sourceRecords.id, companySources.sourceRecordId))
+          .innerJoin(companies, eq(companies.id, companySources.companyId))
+          .where(
+            and(
+              eq(companies.workspaceId, run.workspaceId),
+              eq(companies.isDemo, rec.isDemo),
+              eq(sourceRecords.providerKey, rec.providerKey),
+              eq(sourceRecords.providerRecordId, rec.providerRecordId),
+            ),
+          )
+          .limit(1);
+        if (linked) {
+          existing = linked.company;
+          rule = "source_record";
+        }
+      }
+
+      const signals = (rec.match as { opportunity?: SignalResult[] }).opportunity ?? [];
       const now = new Date();
       let companyId: string;
       if (existing && existing.status === "excluded") {
         companyId = existing.id;
         if (!seen.has(companyId)) result.excluded++;
       } else if (existing) {
-        const { values, conflicts } = mergeCompany(existing, incoming);
+        const named = isPlaceholderName(existing.name, existing.domain) && !isPlaceholderName(incoming.name, domain);
+        const { values, conflicts } = mergeCompany(named || !nameNorm ? { ...existing, name: incoming.name } : existing, incoming);
+        if (named) values.name = incoming.name;
+        const sameRun = existing.lastRunId === runId ? (existing.opportunity ?? []) : [];
+        const opportunity = signals.length ? mergeSignals(sameRun, signals) : null;
         const merged = { ...existing, ...values };
         const { score, details } = scoreCompany({ company: toCandidate(merged), criteria, match: rec.match as unknown as MatchResult, fields: data.fields }, rules);
         await tx
           .update(companies)
           .set({
             ...values,
+            ...(named ? { nameNorm } : {}),
+            // A search without opportunity criteria keeps the previous evaluation.
+            ...(opportunity ? { opportunity, opportunityScore: opportunityScore(opportunity) } : {}),
             domain: existing.domain ?? websiteDomain(merged.website),
             conflicts,
             score,
@@ -212,6 +248,8 @@ export async function importRunToCompanies(runId: string, db: Db = defaultDb): P
             nameNorm,
             domain,
             isDemo: rec.isDemo,
+            opportunity: signals.length ? signals : null,
+            opportunityScore: opportunityScore(signals),
             score,
             scoreDetails: details,
             scoreVersion: rules.version,

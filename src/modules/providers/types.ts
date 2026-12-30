@@ -29,12 +29,38 @@ export type FieldProvenance = {
   verified: boolean;
 };
 
+/** Review facts used while filtering. Never stored: Google's terms do not allow it. */
+export type ReviewFacts = {
+  count: number;
+  rating: number | null;
+  /** Publish times (ISO) of the few reviews the source shows. */
+  dates: string[];
+};
+
+/** What the company's own public pages show. null = could not be told. */
+export type SiteAudit = {
+  mobile: boolean;
+  form: boolean | null;
+  price: boolean | null;
+  quickContact: boolean | null;
+  social: boolean | null;
+  https: boolean;
+  /** Time to load the home page, one measurement. */
+  responseMs: number;
+  copyrightYear: number | null;
+};
+
+export type SiteCheck = { status: "ok"; audit: SiteAudit } | { status: "unread"; reason: string };
+
 /** One company as returned by a source, normalised, with provenance for each present field. */
 export type SourceItem = {
   providerRecordId: string;
   sourceUrl: string | null;
   company: CandidateCompany;
   fields: Partial<Record<CompanyField, FieldProvenance>>;
+  /** For opportunity signals, when the source knows them. */
+  reviews?: ReviewFacts | null;
+  site?: SiteCheck | null;
 };
 
 /**
@@ -47,6 +73,8 @@ export type StoredItem = {
   fields: Partial<Record<CompanyField, FieldProvenance>>;
   /** Why some data could not be kept, shown in the run log. */
   note?: string | null;
+  /** Result of reading the company's own website. */
+  site?: SiteCheck | null;
 };
 
 export type SourcePage = {
@@ -110,6 +138,6 @@ export interface LeadSourceAdapter {
   /** Optional: paid requests allowed per calendar month across the whole installation. */
   monthlyRequestLimit?(): number | null;
   /** Optional: reduces an item to what may be stored. Default: the whole item is stored. */
-  storable?(item: SourceItem, opts: { accepted: boolean }): Promise<StoredItem>;
+  storable?(item: SourceItem, opts: { accepted: boolean; criteria?: SearchCriteria }): Promise<StoredItem>;
   healthCheck(): Promise<HealthResult>;
 }

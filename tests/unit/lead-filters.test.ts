@@ -6,8 +6,8 @@ describe("Potansiyel Müşteriler filtreleri", () => {
   it("geçerli değerleri alır, geçersizleri yok sayar", () => {
     const f = parseLeadFilters({ q: "  Çağrı ", il: "34", durum: "qualified", bant: "strong", sektor: "lojistik", veri: "demo", sirala: "ad", sayfa: "3" });
     expect(f).toMatchObject({ q: "Çağrı", il: "34", durum: "qualified", bant: "strong", sektor: "lojistik", veri: "demo", sirala: "ad", sayfa: 3 });
-    const bad = parseLeadFilters({ il: "99", durum: "silindi", bant: "x", sektor: "yok", veri: "hepsi", sirala: "drop table", sayfa: "-2", etiket: "1; DROP", liste: "abc" });
-    expect(bad).toMatchObject({ il: null, durum: null, bant: null, sektor: null, veri: null, sirala: "puan", sayfa: 1, etiket: null, liste: null });
+    const bad = parseLeadFilters({ il: "99", durum: "silindi", bant: "x", sektor: "yok", sinyal: "x", veri: "hepsi", sirala: "drop table", sayfa: "-2", etiket: "1; DROP", liste: "abc" });
+    expect(bad).toMatchObject({ il: null, durum: null, bant: null, sektor: null, veri: null, sinyal: null, sirala: "firsat", sayfa: 1, etiket: null, liste: null });
   });
 
   it("dizi gelen parametrede ilk değeri kullanır ve aramayı 100 karakterle sınırlar", () => {

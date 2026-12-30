@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isValidDistrict, locationContains, provinceByCode, sameLocation, type LocationRef } from "@/data/locations";
 import { sectorByKey } from "@/data/sectors";
 import { trSearchKey } from "@/lib/tr/normalize";
+import { REVIEW_SIGNALS, SIGNALS, SIGNAL_KEYS, SITE_SIGNALS, type SignalKey, type SignalMode } from "./signals";
 
 /**
  * Canonical search criteria (version 1). Stored as JSON on a search profile and handed to
@@ -65,6 +66,21 @@ export const criteriaSchema = z.object({
       mode: z.enum(["all", "any"]).default("any"),
     })
     .default({ required: [], mode: "any" }),
+  /** Opportunity signals: each chosen one adds to the opportunity score or is required. */
+  opportunity: z
+    .object({
+      signals: z.partialRecord(z.enum(SIGNAL_KEYS), z.enum(["score", "required"])).default({}),
+      /** Used by the "reviewRange" signal. */
+      reviews: z
+        .object({
+          minCount: z.number().int().min(0).max(1_000_000).nullable().default(10),
+          maxCount: z.number().int().min(0).max(1_000_000).nullable().default(200),
+          minRating: z.number().min(0).max(5).nullable().default(null),
+          maxRating: z.number().min(0).max(5).nullable().default(null),
+        })
+        .default({ minCount: 10, maxCount: 200, minRating: null, maxRating: null }),
+    })
+    .default({ signals: {}, reviews: { minCount: 10, maxCount: 200, minRating: null, maxRating: null } }),
   match: z
     .object({
       mode: z.enum(["all", "any"]).default("all"),
@@ -125,6 +141,7 @@ export const STEPS = [
   { id: "profil", label: "Firma büyüklüğü ve profil" },
   { id: "kelimeler", label: "Anahtar kelimeler ve hariç tutulanlar" },
   { id: "iletisim", label: "İletişim bilgileri" },
+  { id: "firsat", label: "Fırsat kriterleri" },
   { id: "kaynaklar", label: "Veri kaynakları" },
   { id: "incele", label: "İncele ve kaydet" },
 ] as const;
@@ -205,6 +222,37 @@ export function validateCriteria(c: SearchCriteria): CriteriaIssue[] {
     err("iletisim", "“Web sitesi olmayan firmalar” seçiliyken web sitesi zorunlu tutulamaz.");
   }
 
+  // Opportunity signals
+  const sig = c.opportunity.signals;
+  const chosen = SIGNAL_KEYS.filter((k) => sig[k]);
+  const siteChosen = chosen.filter((k) => SITE_SIGNALS.includes(k));
+  if (sig.noWebsite === "required") {
+    const clash = [...siteChosen, "hasEmail" as const].filter((k) => sig[k] === "required");
+    if (clash.length) err("firsat", `“Sitesi hiç yok” zorunluyken şu kriterler de zorunlu olamaz: ${clash.map((k) => SIGNALS[k].label).join(", ")}. Birini “Puana katkı” yapın.`);
+    if (c.website === "has" || (c.contacts.required.length === 1 && c.contacts.required[0] === "website")) err("firsat", "Web sitesi olan firmalar istenirken “Sitesi hiç yok” zorunlu olamaz.");
+  }
+  if (c.website === "none" && siteChosen.some((k) => sig[k] === "required")) {
+    err("firsat", "“Web sitesi olmayan firmalar” seçiliyken site zayıflıkları zorunlu olamaz.");
+  }
+  if (sig.reviewRange) {
+    const r = c.opportunity.reviews;
+    if (r.minCount !== null && r.maxCount !== null && r.minCount > r.maxCount) err("firsat", "Yorum sayısında en az değer, en fazla değerden büyük olamaz.");
+    if (r.minRating !== null && r.maxRating !== null && r.minRating > r.maxRating) err("firsat", "Puanda en az değer, en fazla değerden büyük olamaz.");
+    if (Object.values(r).every((v) => v === null)) err("firsat", "Yorum sayısı ve puan aralığı için en az bir sınır girin.");
+  }
+  if (c.sources.length) {
+    const google = c.sources.includes("google_places");
+    const reviewChosen = chosen.filter((k) => REVIEW_SIGNALS.includes(k));
+    if (reviewChosen.length && !google && !c.sources.includes("demo")) {
+      warn("firsat", `${reviewChosen.map((k) => SIGNALS[k].label).join(" ve ")} yalnızca Google Places ile kontrol edilebilir; seçili kaynaklarda “doğrulanamadı” görünecek.`);
+    }
+    if (siteChosen.length && c.sources.every((s) => s === "csv")) {
+      warn("firsat", "CSV kaynağı siteleri okumaz. Site kriterlerinin ölçülmesi için “Firma web siteleri” kaynağını da seçin.");
+    }
+    if (google && sig.activeBusiness) warn("firsat", "Google, işletme başına en fazla 5 yorum verir; “Aktif işletme” bu yüzden yaklaşıktır. Yorum tarihleri istek ücretini 1.000 istekte yaklaşık 35 $'dan 40 $'a çıkarır.");
+    if (google && sig.noWebsite) warn("firsat", "Sitesi olmayan işletmelerin adı ve adresi ekranda Google'dan canlı gösterilir, veritabanına kaydedilmez. Bu yüzden ad ile arama ve dışa aktarma bu firmalarda çalışmaz; telefon “Google Maps'te aç” bağlantısındadır.");
+  }
+
   // Match logic
   const groups = activeGroups(c);
   if (c.match.mode === "any" && c.match.minGroups > Math.max(groups.length, 1)) {
@@ -216,6 +264,10 @@ export function validateCriteria(c: SearchCriteria): CriteriaIssue[] {
   if (!c.sources.length) warn("kaynaklar", "Henüz veri kaynağı seçilmedi. Profili kaydedebilirsiniz; aramayı başlatmak için en az bir kaynak gerekir.");
 
   return issues;
+}
+
+export function chosenSignals(c: SearchCriteria): { key: SignalKey; mode: SignalMode }[] {
+  return SIGNAL_KEYS.flatMap((key) => (c.opportunity.signals[key] ? [{ key, mode: c.opportunity.signals[key] }] : []));
 }
 
 export function hasErrors(issues: CriteriaIssue[]): boolean {

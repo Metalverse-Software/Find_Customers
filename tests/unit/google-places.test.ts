@@ -10,7 +10,7 @@ const criteria = normalizeCriteria({
   customIndustries: ["gümrük müşavirliği"],
   locations: { scope: "selected", include: [{ cityCode: "34", district: "Şişli" }, { cityCode: "06" }], exclude: [] },
 });
-const base: PlacesConfig = { apiKey: null, sample: true, store: "ids_only", fields: "contact", maxQueries: 10, monthlyRequestLimit: 1000, crawl: true };
+const base: PlacesConfig = { apiKey: null, sample: true, store: "ids_only", fields: "contact", maxQueries: 10, monthlyRequestLimit: 1000, monthlyDetailsLimit: 5000, crawl: true };
 
 describe("Google Places sorguları ve eşleme", () => {
   it("sektör × konum Türkçe sorguları üretir ve sınırlar", () => {
