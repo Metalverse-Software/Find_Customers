@@ -56,6 +56,7 @@ Eşleştirme kuralları (`match.ts`): konum ve hariç tutmalar her zaman uygulan
 
 | Tablo | Amaç | Önemli alanlar |
 | --- | --- | --- |
+| `api_usage` | Aramalar dışındaki ücretli istek sayacı (canlı işletme adları) | `key`, `month`, `requests` |
 | `companies` | Çalışma alanının tekilleştirilmiş firması (potansiyel müşteri) | `name`, `name_norm` (yasal ekler atılmış, Türkçe sadeleştirilmiş), `domain`, `website`, `description`, `sectors`, `categories`, `city_code`, `district`, `address`, `phones`, `emails` (sıralı; tabloda E-posta 1–3), `employees`, `legal_type`, `audience`, `is_demo`, `status`, `score`, `score_version`, `score_details`, `opportunity` (fırsat kriterlerinin sonuçları ve notları), `opportunity_score`, `conflicts`, `last_run_id`, `first_seen_at`, `last_checked_at`, üretilmiş `search_key` |
 | `company_sources` | Firmanın hangi kaynak kayıtlarından oluştuğu | `source_record_id` (birincil anahtar), `company_id`, `run_id`, `match_rule` (new/domain/name_city) |
 | `company_status_history` | Durum değişiklikleri | `from_status`, `to_status`, `user_id`, `created_at` |

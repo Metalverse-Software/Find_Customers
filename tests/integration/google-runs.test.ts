@@ -4,6 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, getPool } from "@/db";
 import { companies, organization, searchRuns, sourceRecords, user } from "@/db/schema";
 import { createPlacesAdapter, type PlacesConfig } from "@/modules/providers/google/places";
+import { liveNames, reserveRequests } from "@/modules/providers/google/live";
+import { createExport } from "@/modules/exports/service";
+import { parseLeadFilters } from "@/modules/leads/filters";
+import { listCompanies, placeIdsFor } from "@/modules/leads/queries";
+import { DEFAULT_RULES } from "@/modules/leads/scoring";
 import { crawlSite } from "@/modules/providers/website/crawler";
 import { createRun, getRun, listRunEvents } from "@/modules/runs/repo";
 import { executeRun, type RunnerDeps } from "@/modules/runs/runner";
@@ -13,7 +18,7 @@ import { runMigrations } from "../../scripts/migrate";
 
 let ws: string;
 let userId: string;
-const base: PlacesConfig = { apiKey: null, sample: true, store: "ids_only", fields: "contact", maxQueries: 1, monthlyRequestLimit: 1000, crawl: true };
+const base: PlacesConfig = { apiKey: null, sample: true, store: "ids_only", fields: "contact", maxQueries: 1, monthlyRequestLimit: 1000, monthlyDetailsLimit: 5000, crawl: true };
 const crawl = (url: string) => crawlSite(url, { sleep: async () => {} });
 
 function deps(cfg: PlacesConfig, fetchImpl?: typeof fetch): RunnerDeps {
@@ -145,5 +150,57 @@ describe("Google Places ile arama (örnek mod, ids_only)", () => {
     const run = await getRun(ws4, id);
     expect(run).toMatchObject({ accepted: 1, rejected: 3 });
     expect(await db.select().from(companies).where(eq(companies.workspaceId, ws4))).toHaveLength(1);
+  });
+
+  it("sitesiz firmanın adı canlı alınır; veritabanına ve dışa aktarmaya yazılmaz", async () => {
+    const ws5 = randomUUID();
+    await db.insert(organization).values({ id: ws5, name: "Canlı", slug: `canli-${ws5}`, createdAt: new Date() });
+    await executeRun(await newRun(100, { noWebsite: "required" }, ws5), deps(base));
+    const { rows } = await listCompanies(ws5, parseLeadFilters({}), DEFAULT_RULES);
+    const siteless = rows.filter((c) => c.name.startsWith(SITELESS_NAME));
+    const placeIds = await placeIdsFor(rows);
+    expect(placeIds.size).toBe(siteless.length);
+    const ids = [...placeIds.values()];
+    const names = await liveNames(ws5, ids, { config: base });
+    expect(ids.every((id) => names[id].ok)).toBe(true);
+    const first = names[ids[0]];
+    if (!first.ok) throw new Error("ad yok");
+    expect(first.name).toMatch(/^Örnek /);
+    const stored = JSON.stringify([await db.select().from(companies).where(eq(companies.workspaceId, ws5)), await db.select().from(sourceRecords).where(eq(sourceRecords.workspaceId, ws5))]);
+    expect(stored).not.toContain(first.name);
+    const file = await createExport({ workspaceId: ws5, userId, format: "csv", filters: parseLeadFilters({}), includeDemo: true });
+    const csv = new TextDecoder().decode(file.data);
+    expect(csv).not.toContain(first.name);
+    expect(csv).toContain("google.com/maps/place/?q=place_id:");
+    // Another workspace cannot look these ids up.
+    expect(await liveNames(ws, ids.map((i) => `${i}x`), { config: base })).toEqual({});
+    expect(await liveNames(randomUUID(), ids, { config: base })).toEqual({});
+  });
+
+  it("gerçek anahtarla yalnızca ad ve adres ister; bulunamayanı ve sınırı bildirir", async () => {
+    const ws6 = randomUUID();
+    await db.insert(organization).values({ id: ws6, name: "Sınır", slug: `sinir-${ws6}`, createdAt: new Date() });
+    const runId = await newRun(10, {}, ws6);
+    const add = (id: string) => db.insert(sourceRecords).values({ workspaceId: ws6, runId, providerKey: "google_places", providerRecordId: id, data: {}, status: "accepted", match: {} });
+    await add("ChIJvar");
+    await add("ChIJyok");
+    const seen: { url: string; mask: string }[] = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      seen.push({ url, mask: (init.headers as Record<string, string>)["X-Goog-FieldMask"] });
+      return url.includes("ChIJvar") ? new Response(JSON.stringify({ displayName: { text: "Çağrı Kuaför" }, formattedAddress: "Şişli/İstanbul" })) : new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+    const config = { ...base, apiKey: "k", monthlyDetailsLimit: 1_000_000_000 };
+    expect(await liveNames(ws6, ["ChIJvar", "ChIJyok", "ChIJbaska"], { config, fetchImpl })).toEqual({
+      ChIJvar: { ok: true, name: "Çağrı Kuaför", address: "Şişli/İstanbul" },
+      ChIJyok: { ok: false, reason: "not_found" },
+    });
+    expect(seen).toHaveLength(2);
+    expect(seen[0].mask).toBe("displayName,formattedAddress");
+    expect(await liveNames(ws6, ["ChIJvar"], { config: { ...config, monthlyDetailsLimit: 1 }, fetchImpl })).toEqual({ ChIJvar: { ok: false, reason: "limit" } });
+    expect(seen).toHaveLength(2);
+    const month = new Date(Date.UTC(3000 + Math.floor(Math.random() * 5000), 0));
+    expect(await reserveRequests(3, 5, db, month)).toBe(true);
+    expect(await reserveRequests(3, 5, db, month)).toBe(false);
+    expect(await reserveRequests(2, 5, db, month)).toBe(true);
   });
 });

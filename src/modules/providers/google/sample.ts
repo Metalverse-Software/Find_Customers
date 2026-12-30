@@ -53,7 +53,8 @@ export function samplePlace(query: string, index: number): PlaceResult {
   const n = String(spec.n).padStart(3, "0");
   const hasSite = index % 5 !== 4;
   return {
-    id: `ornek_place_${hash(query).toString(36)}_${index}`,
+    // Carries the spec, so the live lookup can answer for this id like Google does.
+    id: `ornek_place_${hash(query).toString(36)}_${index}_n${spec.n}_s${spec.sector}_il${spec.cityCode}_d${spec.district}`,
     displayName: { text: sampleName(spec), languageCode: "tr" },
     formattedAddress: `Örnek Mah. Deneme Sk. No:${(spec.n % 90) + 1}, ${district}/${province.name}`,
     addressComponents: [
@@ -69,6 +70,15 @@ export function samplePlace(query: string, index: number): PlaceResult {
     ...sampleReviews(spec.n),
     nationalPhoneNumber: r() > 0.2 ? `0000 000 ${n.slice(0, 2)} ${n.slice(1)}` : undefined,
   };
+}
+
+/** Sample answer of a Place Details request. */
+export function samplePlaceById(id: string): PlaceResult | null {
+  const m = /_n(\d+)_s(\d+)_il(\d+)_d(\d+)$/.exec(id);
+  const province = m && provinceByCode(m[3]);
+  if (!m || !province) return null;
+  const spec: SampleSpec = { n: Number(m[1]), sector: Number(m[2]), cityCode: m[3], district: Number(m[4]) };
+  return { id, displayName: { text: sampleName(spec) }, formattedAddress: `Örnek Mah. Deneme Sk. No:${(spec.n % 90) + 1}, ${province.districts[spec.district] ?? province.districts[0]}/${province.name}` };
 }
 
 /** Mixed review profiles: recent, old and none, few and many. */

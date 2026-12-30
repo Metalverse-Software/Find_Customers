@@ -8,7 +8,7 @@ import { formatDateTime, formatNumber } from "@/lib/tr/format";
 import { can } from "@/modules/auth/permissions";
 import { PAGE_SIZE, SORTS, activeFilterCount, leadsHref, parseLeadFilters } from "@/modules/leads/filters";
 import { getScoringRules } from "@/modules/leads/import";
-import { getLeadList, getTag, listCompanies, listLeadLists, listTags, tagsForCompanies } from "@/modules/leads/queries";
+import { getLeadList, getTag, listCompanies, listLeadLists, listTags, placeIdsFor, tagsForCompanies } from "@/modules/leads/queries";
 import { BAND_LABELS, bandFor } from "@/modules/leads/scoring";
 import { COMPANY_STATUSES, STATUS_LABELS, completeness } from "@/modules/leads/status";
 import { SIGNALS, SIGNAL_KEYS, opportunityReasons, unverifiedSignals } from "@/modules/search/signals";
@@ -29,13 +29,14 @@ export default async function LeadsPage(props: PageProps<"/musteriler">) {
     f.liste ? getLeadList(ws, f.liste) : null,
     f.etiket ? getTag(ws, f.etiket) : null,
   ]);
-  const tagMap = await tagsForCompanies(rows.map((r) => r.id));
+  const [tagMap, placeIds] = await Promise.all([tagsForCompanies(rows.map((r) => r.id)), placeIdsFor(rows)]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = activeFilterCount(f) > 0;
 
   const data: LeadRow[] = rows.map((c) => ({
     id: c.id,
     name: c.name,
+    placeId: placeIds.get(c.id) ?? null,
     isDemo: c.isDemo,
     sector: c.sectors.map((s) => sectorByKey(s)?.label).find(Boolean) ?? c.categories[0] ?? null,
     province: c.cityCode ? (provinceByCode(c.cityCode)?.name ?? null) : null,

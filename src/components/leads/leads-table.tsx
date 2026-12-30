@@ -8,11 +8,14 @@ import type { FormState } from "@/modules/auth/actions";
 import { bulkLeadAction } from "@/modules/leads/actions";
 import type { Band } from "@/modules/leads/scoring";
 import { COMPANY_STATUSES, STATUS_LABELS } from "@/modules/leads/status";
+import { LiveName } from "./live-name";
 import { CompanyStatusBadge, CompletenessMeter, OpportunityBadge, ScoreBadge } from "./badges";
 
 export type LeadRow = {
   id: string;
   name: string;
+  /** Set when the name may not be stored and is fetched live from Google. */
+  placeId: string | null;
   isDemo: boolean;
   sector: string | null;
   province: string | null;
@@ -236,7 +239,7 @@ export function LeadsTable({
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <Link href={`/musteriler/${r.id}`} className="font-semibold text-brand-700 hover:underline">
-                            {r.name}
+                            {r.placeId ? <LiveName placeId={r.placeId} fallback={r.name} showAddress /> : r.name}
                           </Link>
                           {r.isDemo ? <DemoBadge /> : null}
                         </span>

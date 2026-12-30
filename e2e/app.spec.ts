@@ -121,6 +121,31 @@ test("fırsat kriterleri seçilir; sonuçlarda fırsat puanı ve nedeni görün�
   await expect(page.getByText("Sayfada mobil görünüm ayarı yok")).toBeVisible();
 });
 
+test("sitesi olmayan işletmenin adı listede ve firma sayfasında canlı görünür", async () => {
+  await page.goto("/musteri-bul");
+  await page.getByRole("checkbox", { name: /Lojistik/ }).first().check();
+  await page.getByRole("button", { name: /Konum/ }).first().click();
+  const location = page.getByPlaceholder(/İl veya ilçe/).first();
+  await location.fill("bursa");
+  await location.press("Enter");
+  await page.getByRole("button", { name: /Fırsat kriterleri/ }).first().click();
+  await page.getByRole("checkbox", { name: /Sitesi hiç yok/ }).check();
+  await page.getByLabel("Sitesi hiç yok: nasıl kullanılsın").selectOption("required");
+  await page.getByRole("button", { name: /Veri kaynakları/ }).first().click();
+  for (const box of await page.getByRole("checkbox").all()) if (await box.isChecked()) await box.uncheck();
+  await page.getByRole("checkbox", { name: /Google Places/ }).check();
+  await page.getByRole("button", { name: /İncele ve kaydet/ }).first().click();
+  await page.getByLabel("Arama adı").fill("Sitesiz işletmeler");
+  await page.getByRole("button", { name: "Kaydet ve aramayı başlat" }).click();
+  await expect(page.getByText("Tamamlandı").first()).toBeVisible({ timeout: 30_000 });
+  await page.goto("/musteriler?sinyal=noWebsite");
+  const link = page.getByRole("row").nth(1).getByRole("link").first();
+  await expect(link).toContainText(/Örnek .+Bursa.*Google Maps/);
+  await expect(page.getByText("Web sitesi olmayan işletme")).toHaveCount(0);
+  await link.click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Örnek");
+});
+
 test("aydınlatma metni girişsiz açılır, panel sayfaları girişe yönlendirir", async ({ browser }) => {
   const anon = await browser.newPage();
   await anon.goto("/gizlilik");

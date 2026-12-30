@@ -58,6 +58,8 @@ export type PlacesConfig = {
   fields: "basic" | "contact";
   maxQueries: number;
   monthlyRequestLimit: number;
+  /** Live name lookups per month (Place Details); separate free allowance from searches. */
+  monthlyDetailsLimit: number;
   crawl: boolean;
 };
 
@@ -70,6 +72,7 @@ export function placesConfig(e: NodeJS.ProcessEnv = process.env): PlacesConfig {
     fields: e.GOOGLE_PLACES_FIELDS === "basic" ? "basic" : "contact",
     maxQueries: Math.min(n(e.GOOGLE_PLACES_MAX_QUERIES, 10), 50),
     monthlyRequestLimit: n(e.GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT, 1000),
+    monthlyDetailsLimit: n(e.GOOGLE_PLACES_MONTHLY_DETAILS_LIMIT, 5000),
     crawl: e.WEBSITE_CRAWL_ENABLED !== "false",
   };
 }
@@ -306,7 +309,7 @@ export function createPlacesAdapter(deps: PlacesDeps = {}): LeadSourceAdapter {
         return { company: { ...(site?.company ?? { website }), name: hostOf(website) ?? website }, fields: site?.fields ?? {}, note, site: check };
       }
       if (!website && c.fields === "contact" && (signals.noWebsite || criteria?.website === "none")) {
-        // Google's name may not be stored; the company page links to its Google Maps entry.
+        // Google's name may not be stored; screens fetch it live by place id (see live.ts).
         return { company: { name: `${SITELESS_NAME} (${item.providerRecordId.slice(-6)})`, website: null }, fields: {}, note };
       }
       if (!site?.company.name) return { company: website ? { website } : {}, fields: {}, note: note ?? "Firmanın sitesinde firma adı bulunamadı." };

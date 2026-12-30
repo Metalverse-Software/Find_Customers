@@ -8,7 +8,8 @@ import { recordAudit } from "@/modules/audit/audit";
 import { isSuppressed, loadSuppressionSet } from "@/modules/compliance/suppression";
 import { leadsHref, type LeadFilters } from "@/modules/leads/filters";
 import { getScoringRules } from "@/modules/leads/import";
-import { leadConditions, tagsForCompanies } from "@/modules/leads/queries";
+import { mapsUrl } from "@/modules/providers/google/places";
+import { leadConditions, placeIdsFor, tagsForCompanies } from "@/modules/leads/queries";
 import { BAND_LABELS, bandFor } from "@/modules/leads/scoring";
 import { opportunityReasons, unverifiedSignals } from "@/modules/search/signals";
 import { STATUS_LABELS, type CompanyStatus } from "@/modules/leads/status";
@@ -38,6 +39,7 @@ export const EXPORT_HEADERS = [
   "Durum",
   "Etiketler",
   "Son kontrol",
+  "Google Maps",
   "Örnek veri",
 ];
 
@@ -79,7 +81,7 @@ export async function createExport(req: ExportRequest, db: Db = defaultDb): Prom
   const kept = rows.slice(0, MAX_EXPORT_ROWS).filter((c) => !isSuppressed(set, c));
   const suppressed = Math.min(rows.length, MAX_EXPORT_ROWS) - kept.length;
   if (kept.length === 0) return { data: new Uint8Array(), fileName: "", contentType: "", rowCount: 0, suppressed };
-  const tagMap = await tagsForCompanies(kept.map((c) => c.id), db);
+  const [tagMap, placeIds] = await Promise.all([tagsForCompanies(kept.map((c) => c.id), db), placeIdsFor(kept, db)]);
 
   const table: Table = {
     headers: EXPORT_HEADERS,
@@ -105,6 +107,8 @@ export async function createExport(req: ExportRequest, db: Db = defaultDb): Prom
         STATUS_LABELS[c.status as CompanyStatus] ?? c.status,
         (tagMap.get(c.id) ?? []).join(", ") || null,
         dateFmt.format(c.lastCheckedAt),
+        // Nameless companies: the link is all that may leave the app.
+        placeIds.has(c.id) ? mapsUrl(placeIds.get(c.id)!) : null,
         c.isDemo ? "Evet (örnek)" : "Hayır",
       ];
     }),

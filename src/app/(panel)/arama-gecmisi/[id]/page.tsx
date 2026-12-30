@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh, CancelRunButton, StartRunButton } from "@/components/runs/run-controls";
 import { DemoBadge, RunStatusBadge } from "@/components/runs/run-badges";
+import { LiveName } from "@/components/leads/live-name";
+import { SITELESS_NAME } from "@/modules/leads/status";
 import { Alert, Card, PageHeader, cx } from "@/components/ui";
 import { locationLabel } from "@/data/locations";
 import { formatDateTime, formatNumber } from "@/lib/tr/format";
@@ -168,7 +170,9 @@ export default async function RunDetailPage({ params, searchParams }: PageProps<
                       <tr key={r.id} className="border-b border-line align-top last:border-0">
                         <td className="py-2.5 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold">
-                            {c.name ? (
+                            {c.name?.startsWith(SITELESS_NAME) && r.providerKey === "google_places" ? (
+                              <LiveName placeId={r.providerRecordId} fallback={c.name} />
+                            ) : c.name ? (
                               c.name
                             ) : r.sourceUrl ? (
                               <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-brand-700 underline">

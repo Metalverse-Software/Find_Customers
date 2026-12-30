@@ -12,6 +12,7 @@ import {
   StatusForm,
   TagForm,
 } from "@/components/leads/company-forms";
+import { LiveName } from "@/components/leads/live-name";
 import { EraseCompanyForm } from "@/components/compliance/forms";
 import { DemoBadge } from "@/components/runs/run-badges";
 import { Alert, Card, PageHeader, buttonClass } from "@/components/ui";
@@ -119,6 +120,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
   const band = bandFor(company.score, rules.bands);
   const outdated = company.scoreVersion !== null && company.scoreVersion !== rules.version;
   const runs = [...new Map(evidence.map((e) => [e.runId, e])).values()];
+  const placeId = company.name.startsWith(SITELESS_NAME) ? (evidence.find((e) => e.providerKey === "google_places")?.providerRecordId ?? null) : null;
   const mapsLink = evidence.find((e) => e.providerKey === "google_places" && e.sourceUrl)?.sourceUrl ?? null;
 
   return (
@@ -129,7 +131,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
         </Link>
       </div>
       <PageHeader
-        title={company.name}
+        title={placeId ? <LiveName placeId={placeId} fallback={company.name} showAddress /> : company.name}
         description={[sectors[0] ?? company.categories[0], province && company.district ? `${province} / ${company.district}` : province].filter(Boolean).join(" · ") || undefined}
         actions={
           <span className="flex items-center gap-2">
@@ -148,9 +150,9 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
           Bu kayıt <strong>DEMO kaynaktan</strong> gelen örnek veridir; gerçek bir firmaya ait değildir. Adlar “Örnek …”, alan adları .example ve telefonlar +90 000 ile başlar.
         </Alert>
       ) : null}
-      {company.name.startsWith(SITELESS_NAME) ? (
+      {placeId ? (
         <Alert tone="info">
-          Bu işletmenin adı ve telefonu Google’ın kuralları gereği saklanmıyor. Görmek için yukarıdaki “Google Maps&apos;te aç” bağlantısını kullanın.
+          Bu işletmenin adı ve adresi Google’dan canlı gösterilir, kaydedilmez. Telefonu için “Google Maps&apos;te aç” bağlantısını kullanın.
         </Alert>
       ) : null}
       {company.conflicts.length ? (
@@ -166,7 +168,7 @@ export default async function CompanyPage(props: PageProps<"/musteriler/[id]">) 
             <h2 className="mb-1 font-display text-lg font-bold">Firma bilgileri</h2>
             <dl>
               <Row label="Firma adı" evidence={evidence} field="name">
-                {company.name}
+                {placeId ? "Kaydedilmiyor; sayfanın başında Google’dan canlı gösterilir" : company.name}
               </Row>
               <Row label="Sektör / kategori" evidence={evidence} field="categories">
                 {sectors.length || company.categories.length ? [...sectors, ...company.categories].join(", ") : null}

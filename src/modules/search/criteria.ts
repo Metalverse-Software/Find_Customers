@@ -250,7 +250,7 @@ export function validateCriteria(c: SearchCriteria): CriteriaIssue[] {
       warn("firsat", "CSV kaynağı siteleri okumaz. Site kriterlerinin ölçülmesi için “Firma web siteleri” kaynağını da seçin.");
     }
     if (google && sig.activeBusiness) warn("firsat", "Google, işletme başına en fazla 5 yorum verir; “Aktif işletme” bu yüzden yaklaşıktır. Yorum tarihleri istek ücretini 1.000 istekte yaklaşık 35 $'dan 40 $'a çıkarır.");
-    if (google && sig.noWebsite) warn("firsat", "Google verisi saklanmadığı için sitesi olmayan işletmeler adsız eklenir; adını ve telefonunu firma sayfasındaki “Google Maps'te aç” bağlantısında görürsünüz.");
+    if (google && sig.noWebsite) warn("firsat", "Sitesi olmayan işletmelerin adı ve adresi ekranda Google'dan canlı gösterilir, veritabanına kaydedilmez. Bu yüzden ad ile arama ve dışa aktarma bu firmalarda çalışmaz; telefon “Google Maps'te aç” bağlantısındadır.");
   }
 
   // Match logic

@@ -17,6 +17,7 @@ import {
 import { trSearchKey } from "@/lib/tr/normalize";
 import type { FieldProvenance } from "@/modules/providers/types";
 import { PAGE_SIZE, type LeadFilters } from "./filters";
+import { SITELESS_NAME } from "./status";
 import type { ScoringRules } from "./scoring";
 
 export type CompanyRow = typeof companies.$inferSelect;
@@ -89,6 +90,7 @@ export async function getCompany(workspaceId: string, id: string, db: Db = defau
 
 export type Evidence = {
   sourceRecordId: string;
+  providerRecordId: string;
   providerKey: string;
   isDemo: boolean;
   sourceUrl: string | null;
@@ -105,6 +107,7 @@ export async function listEvidence(companyId: string, db: Db = defaultDb): Promi
   const rows = await db
     .select({
       sourceRecordId: sourceRecords.id,
+      providerRecordId: sourceRecords.providerRecordId,
       providerKey: sourceRecords.providerKey,
       isDemo: sourceRecords.isDemo,
       sourceUrl: sourceRecords.sourceUrl,
@@ -124,6 +127,18 @@ export async function listEvidence(companyId: string, db: Db = defaultDb): Promi
     const d = data as { company?: Record<string, unknown>; fields?: Evidence["fields"] };
     return { ...r, fields: d.fields ?? {}, values: d.company ?? {} };
   });
+}
+
+/** Google place ids of companies stored without a name, for showing the name live. */
+export async function placeIdsFor(rows: { id: string; name: string }[], db: Db = defaultDb): Promise<Map<string, string>> {
+  const ids = rows.filter((r) => r.name.startsWith(SITELESS_NAME)).map((r) => r.id);
+  if (!ids.length) return new Map();
+  const links = await db
+    .select({ companyId: companySources.companyId, placeId: sourceRecords.providerRecordId })
+    .from(companySources)
+    .innerJoin(sourceRecords, eq(sourceRecords.id, companySources.sourceRecordId))
+    .where(and(inArray(companySources.companyId, ids), eq(sourceRecords.providerKey, "google_places")));
+  return new Map(links.map((l) => [l.companyId, l.placeId]));
 }
 
 export async function listNotes(companyId: string, db: Db = defaultDb) {
